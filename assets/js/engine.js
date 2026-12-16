@@ -262,6 +262,18 @@
     const td = new TextDecoder('utf-8');
     await streamEntryBytes(u8, e, (b, final) => onText(td.decode(b, { stream: !final }), final));
   }
+  const PREFIX_RE = /<(\/?)[A-Za-z_][\w.-]*:(?=[A-Za-z_])/g;
+  const stripPrefixes = (t) => (t.indexOf(':') === -1 ? t : t.replace(PREFIX_RE, '<$1'));
+  function detectPrefix(u8, e) {
+    // look at the first bytes of the part: <x:worksheet …> means every tag carries a prefix
+    const data = entryData(u8, e);
+    let head = '';
+    try {
+      if (e.method === 0) head = new TextDecoder().decode(data.subarray(0, 4096));
+      else { const inf = new fflate.Inflate((c) => { if (head.length < 4096) head += new TextDecoder().decode(c); }); inf.push(data.subarray(0, Math.min(data.length, 8192)), false); }
+    } catch (err) { /* partial inflate may throw – head is enough */ }
+    return /<[A-Za-z_][\w.-]*:(worksheet|sst|workbook)\b/.test(head);
+  }
 
   async function entryText(u8, e) {
     const parts = [];
@@ -279,7 +291,7 @@
     const get = (n) => entries[n.toLowerCase()];
     const wbE = get('xl/workbook.xml');
     if (!wbE) throw new Error('This file is not a valid Excel workbook.');
-    const wbXml = await entryText(u8, wbE);
+    const wbXml = stripPrefixes(await entryText(u8, wbE));
     const date1904 = /date1904="(1|true)"/i.test(wbXml);
     const relsE = get('xl/_rels/workbook.xml.rels');
     const rels = {};
@@ -310,7 +322,7 @@
     if (sstE) {
       let carry = '';
       await streamEntryText(u8, sstE, (t) => {
-        const buf = carry + t;
+        const buf = stripPrefixes(carry + t);
         let p = 0;
         for (;;) {
           const s = buf.indexOf('<si', p); if (s === -1) { p = buf.length; break; }
@@ -466,10 +478,21 @@
     const map = want ? want.map : null;
     const width = want ? want.slots : 0;
     const shared = map ? new Array(width) : null;
+    const prefixed = detectPrefix(wb.u8, e);
+    const tenc = new TextEncoder(), tdx = new TextDecoder();
     await streamEntryBytes(wb.u8, e, (chunk) => {
       consumed += chunk.length;
       let b = chunk;
       if (carry && carry.length) { b = new Uint8Array(carry.length + chunk.length); b.set(carry, 0); b.set(chunk, carry.length); }
+      let tailStart = -1;
+      if (prefixed) {
+        // cut at the last '>' so no tag (or multi-byte character) is split, carry the rest
+        let cut = b.lastIndexOf(62) + 1;
+        const tail = b.slice(cut);
+        b = tenc.encode(stripPrefixes(tdx.decode(b.subarray(0, cut))));
+        tailStart = b.length;
+        if (tail.length) { const nb = new Uint8Array(b.length + tail.length); nb.set(b, 0); nb.set(tail, b.length); b = nb; }
+      }
       const n = b.length;
       let p = 0, keep = -1;
       for (;;) {
@@ -488,6 +511,7 @@
         p = end + 6;
         if (onRow(row) === false) { stop = true; break; }
       }
+      if (prefixed && tailStart >= 0 && tailStart < b.length && (keep === -1 || keep > tailStart)) keep = tailStart;
       carry = (!stop && keep >= 0) ? b.slice(keep) : null;
       if (onProgress) onProgress(Math.min(consumed / total, 1));
       return !stop;
@@ -664,6 +688,12 @@
   function parseDateString(s) {
     let m = /^\s*(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
     if (m) return excelSerialFromParts(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+    let mm = /^\s*(\d{1,2})[-\/. ]([A-Za-z]{3,9})[-\/., ]+(\d{2,4})/.exec(s);
+    if (mm && MON[mm[2].toLowerCase().slice(0, mm[2].length === 4 ? 4 : 3)]) {
+      const y = +mm[3] < 100 ? 2000 + +mm[3] : +mm[3];
+      return excelSerialFromParts(y, MON[mm[2].toLowerCase().slice(0, mm[2].length === 4 ? 4 : 3)], +mm[1], 0, 0, 0);
+    }
     m = /^\s*(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?)?/.exec(s);
     if (m) {
       let h = +(m[4] || 0);
@@ -931,7 +961,7 @@
     const series = new Map(), other = [];
     docs.forEach((d) => {
       const m = /^(.*?)(\d+)$/.exec(d.name);
-      if (!m) { other.push(d); return; }
+      if (!m || m[2].length > 15) { other.push(d); return; }   // >15 digits cannot be counted exactly
       const P = m[1].toUpperCase();
       let s = series.get(P);
       if (!s) { s = { prefix: m[1], min: Infinity, max: -Infinity, minName: '', maxName: '', nums: new Map() }; series.set(P, s); }
@@ -944,11 +974,14 @@
     const out = [];
     Array.from(series.values()).sort((a, b) => textCmp(a.prefix, b.prefix)).forEach((s) => {
       const total = s.max - s.min + 1;
-      let cancelled = 0;
-      for (let k = s.min; k <= s.max; k++) { const v = s.nums.get(k); if (v === undefined || v) cancelled++; }
+      let cancelledUsed = 0;
+      s.nums.forEach((v) => { if (v) cancelledUsed++; });
+      const missing = total - s.nums.size;             // numbers never used in the series
+      const cancelled = missing + cancelledUsed;
       out.push({ nature, series: s.prefix || '(numeric)', min: s.minName, max: s.maxName, total, cancelled, final: total - cancelled });
     });
     if (other.length) {
+      other.sort((a, b) => natCmp(natKey(a.name), natKey(b.name)));
       const cancelled = other.filter(isCancelled).length;
       out.push({ nature, series: '(other)', min: other[0].name, max: other[other.length - 1].name, total: other.length, cancelled, final: other.length - cancelled });
     }
@@ -1238,7 +1271,7 @@
   /* ---- Shared string table ---- */
   class SST {
     constructor() { this.map = new Map(); this.list = []; this.count = 0; }
-    id(s) { this.count++; let i = this.map.get(s); if (i === undefined) { i = this.list.length; this.map.set(s, i); this.list.push(s); } return i; }
+    id(s) { if (s.length > 32767) s = s.slice(0, 32767); this.count++; let i = this.map.get(s); if (i === undefined) { i = this.list.length; this.map.set(s, i); this.list.push(s); } return i; }
     async write(emit, enc) {
       let parts = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' + this.count + '" uniqueCount="' + this.list.length + '">'];
       let size = 0;
@@ -1260,7 +1293,10 @@
     h.push('<sheetViews><sheetView ' + (opt.selected ? 'tabSelected="1" ' : '') + 'showGridLines="0" zoomScale="100" workbookViewId="0">');
     if (opt.freezeRow) {
       const tl = 'A' + (opt.freezeRow + 1);
-      h.push('<pane ySplit="' + opt.freezeRow + '" topLeftCell="' + tl + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="' + (opt.active || tl) + '" sqref="' + (opt.active || tl) + '"/>');
+      if (opt.active) // active cell lives in the frozen top pane (e.g. the GSTIN dropdown in B1)
+        h.push('<pane ySplit="' + opt.freezeRow + '" topLeftCell="' + tl + '" activePane="topLeft" state="frozen"/><selection activeCell="' + opt.active + '" sqref="' + opt.active + '"/><selection pane="bottomLeft" activeCell="' + tl + '" sqref="' + tl + '"/>');
+      else
+        h.push('<pane ySplit="' + opt.freezeRow + '" topLeftCell="' + tl + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="' + tl + '" sqref="' + tl + '"/>');
     } else h.push('<selection activeCell="A1" sqref="A1"/>');
     h.push('</sheetView></sheetViews><sheetFormatPr defaultRowHeight="18" customHeight="1"/><cols>');
     for (let i = 0; i < maxCol; i++) {
@@ -1298,6 +1334,7 @@
         const cell = cells[ci]; if (!cell) continue;
         let v = cell[0]; const st = cell[1], k = cell[2], ref = colLetter(ci) + r;
         if (ci + 1 > this.maxCol) this.maxCol = ci + 1;
+        if (v && typeof v === 'object' && v.f.length > 8000) v = v.v; // too long for Excel: keep the value
         if (v && typeof v === 'object') { // formula
           const cv = v.v;
           if (typeof cv === 'number') {

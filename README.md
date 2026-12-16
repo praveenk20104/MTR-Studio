@@ -23,7 +23,7 @@ assets/js/host.js     – processing host (worker or page fallback)
 assets/js/worker.js   – background worker entry
 assets/js/app.js      – user interface
 assets/vendor/fflate.min.js  (MIT)
-assets/fonts/*.woff2  – Inter & Plus Jakarta Sans (SIL OFL 1.1)
+Fonts: Inter & Plus Jakarta Sans (SIL OFL 1.1), embedded in styles.css
 vercel.json
 ```
 No build step. Open through any static web server (workers do not run from `file://`).

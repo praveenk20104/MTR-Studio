@@ -93,7 +93,11 @@
       checkTypeWarning();
       state.colsOpen = null;
       renderCheck();
-      if (!silent && state.analysis) { state.tab = 0; if (validMapping()) run(); else { $('#results').hidden = true; setStep(2); } }
+      if (!silent && !state.busy) {
+        state.tab = 0;
+        if (validMapping()) run();
+        else if (state.analysis) { $('#results').hidden = true; state.analysis = null; setStep(2); renderCheck(); }
+      }
     }
   }
   $$('.seg__btn').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -179,9 +183,9 @@
     const group = (title, sub, fields, kind) => {
       const items = fields.map((f) => {
         const mapped = state.mapping[f] != null;
-        const cls = mapped ? 'ok' : kind === 'optional' ? 'opt' : 'miss';
-        const tag = mapped ? 'Found' : kind === 'optional' ? 'Optional' : 'Missing';
-        const icon = mapped ? '<svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg>' : (cls === 'miss' ? '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>');
+        const cls = mapped ? 'ok' : kind === 'optional' ? 'opt' : kind === 'summary' ? 'warn' : 'miss';
+        const tag = mapped ? 'Found' : kind === 'optional' ? 'Optional' : kind === 'summary' ? 'Not found' : 'Missing';
+        const icon = mapped ? '<svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg>' : cls === 'miss' ? '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>' : cls === 'warn' ? '<svg viewBox="0 0 24 24"><path d="M12 7v6M12 17h.01"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>';
         return '<div class="colitem ' + cls + '"><div class="colitem__top"><span class="st">' + icon + '</span>' + esc(F[f].label) + '<span class="tag">' + tag + '</span></div><div class="select"><select data-field="' + f + '" aria-label="Column for ' + esc(F[f].label) + '">' + optHtml(state.mapping[f]) + '</select></div></div>';
       }).join('');
       return '<div class="colgroup"><h4>' + title + (sub ? ' <em>· ' + sub + '</em>' : '') + '</h4><div class="colgrid">' + items + '</div></div>';
@@ -298,6 +302,8 @@
     a.href = url; a.download = outName();
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+    let framed = false; try { framed = window.self !== window.top; } catch (err) { framed = true; }
+    if (framed) $('#dlHint').hidden = false;
     $$('#stepper li')[3].classList.add('is-done');
   });
 
