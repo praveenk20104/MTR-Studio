@@ -266,9 +266,9 @@ table.xl tbody tr:hover td { background: #eef2ff; }
 .filterline { display: inline-flex; gap: 0; margin-bottom: 12px; border: 1px solid #c9d7ec; border-radius: 8px; overflow: hidden; font-size: 13px; }
 .filterline b { background: #deeaf6; padding: 6px 12px; }
 .filterline span { background: #f1f6fc; padding: 6px 12px; }
-.docwrap { display: grid; gap: 18px; }
+.docwrap { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 22px; align-items: start; }
 .docbox { display: grid; gap: 12px; }
-.docbox__grid { display: grid; grid-template-columns: 1.6fr repeat(5, 1fr); border: 1px solid #a9c08c; border-radius: 10px; overflow: hidden; max-width: 900px; }
+.docbox__grid { display: grid; border: 1px solid #a9c08c; border-radius: 10px; overflow: hidden; }
 .docbox__grid .lft { text-align: left; font-weight: 600; }
 .docbox__grid > div { padding: 10px; text-align: center; border-right: 1px solid #c8d9b2; border-bottom: 1px solid #c8d9b2; font-size: 13px; }
 .docbox__grid .h { background: #e2efda; font-weight: 700; color: #375623; display: grid; place-items: center; }

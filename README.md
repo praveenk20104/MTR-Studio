@@ -8,9 +8,9 @@ A static website that turns an Amazon **B2C / B2B MTR** report (.xlsx, .xlsm or 
 **B2B (5 sheets):** Raw Data · B2B Sales (GSTR-1 Table 4A) · B2B Credit Notes (Table 9B) · HSN Summary · Doc Summary
 
 - Dates are shown as dd-mm-yyyy (date only), GST rates ×100.
-- Net Quantity: Shipment +, Refund −, Cancel 0.
-- Summary sheets use live SUMIFS formulas with a Seller GSTIN dropdown in B1, AutoFilter on every table and SUBTOTAL totals that follow the filter.
-- Doc Summary: one row per invoice, plus the GSTR-1 Table 13 series box (invoices and credit notes).
+- Quantity is the net quantity: Shipment +, Refund −, Cancel 0.
+- B2C Sales, HSN Summary and Doc Summary are real Excel PivotTables built on the Raw Data sheet, each with a Seller GSTIN filter (cell B1). They refresh automatically when the file is opened.
+- Doc Summary: Invoice Number × Transaction Type plus the Minimum / Maximum / Total / Cancelled / Final invoice box, which follows the GSTIN filter.
 
 Everything runs in the visitor's browser (Web Worker), so files are never uploaded.
 

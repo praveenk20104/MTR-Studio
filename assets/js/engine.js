@@ -884,8 +884,7 @@
       gr.acc.add(0, qq); gr.acc.add(1, gg); gr.acc.add(2, tv);
       T.add(0, qq); T.add(1, gg); T.add(2, tv);
     });
-    // drop groups that only hold cancelled orders (net quantity, value and tax all zero, no tax rate)
-    const rows = Array.from(groups.values()).filter((r) => r.acc.v(0) !== 0 || r.acc.v(1) !== 0 || r.acc.v(2) !== 0 || r.rates.some((v) => v > 0));
+    const rows = Array.from(groups.values());
     rows.forEach((r) => {
       r.label = r.k1 === '\u0000' ? null : labelOf.get(r.k1);
       r.item = mkItem(r.label, firstNumeric);
@@ -908,53 +907,39 @@
     return { blank: false, isNum: false, num: 0, text: label };
   }
 
-  /* ---- Document summary (GSTR-1 Table 13) ---- */
-  const TYPE_ORDER = (t) => (/shipment/i.test(t) ? 0 : /replace/i.test(t) ? 1 : /refund|return/i.test(t) ? 2 : /cancel/i.test(t) ? 3 : 4);
+  /* ---- Document summary: Invoice Number × Transaction Type + series box ---- */
   function docSummary(ds, idx) {
     const c = ds.cols;
     const inv = c.invoiceNumber.data, tt = c.transactionType ? c.transactionType.data : null;
-    const dt = c.invoiceDate.data, gs = c.sellerGstin ? c.sellerGstin.data : null;
-    const cnCol = c.creditNoteNo ? c.creditNoteNo.data : null;
-    const invoices = new Map();
-    const notes = new Map();
-    let blankCancel = 0, blankOther = 0;
+    const gs = c.sellerGstin ? c.sellerGstin.data : null;
+    const pairs = new Map(), invoices = new Map();
+    let blankCancel = 0;
     forRows(ds, idx, (i) => {
       const iv = inv[i] == null || inv[i] === '' ? null : String(inv[i]);
       const ty = tt ? (tt[i] == null || tt[i] === '' ? null : String(tt[i])) : null;
-      const g = gs ? (gs[i] || '') : '';
-      if (cnCol && cnCol[i]) {
-        const K = cnCol[i].toUpperCase();
-        if (!notes.has(K)) notes.set(K, { name: cnCol[i], gstin: g });
-      }
-      if (iv == null) { if (isCancel(ty)) blankCancel++; else blankOther++; return; }
+      const key = (iv == null ? '\u0000' : iv.toUpperCase()) + '|' + (ty == null ? '\u0000' : ty.toUpperCase());
+      if (!pairs.has(key)) pairs.set(key, { inv: iv, type: ty });
+      if (iv == null) { if (isCancel(ty)) blankCancel++; return; }
       const K = iv.toUpperCase();
       let st = invoices.get(K);
-      if (!st) { st = { name: iv, gstin: g, date: NaN, types: [], cancel: false, other: false, refund: false, cns: [] }; invoices.set(K, st); }
-      const d = dt[i]; if (d === d && !(st.date <= d)) st.date = d;
-      if (ty != null && st.types.indexOf(ty) === -1) st.types.push(ty);
+      if (!st) { st = { name: iv, gstin: gs ? (gs[i] || '') : '', cancel: false, other: false }; invoices.set(K, st); }
       if (isCancel(ty)) st.cancel = true; else st.other = true;
-      if (isRefund(ty)) st.refund = true;
-      if (cnCol && cnCol[i] && st.cns.indexOf(cnCol[i]) === -1) st.cns.push(cnCol[i]);
     });
-    const list = Array.from(invoices.values());
-    list.forEach((s) => { s.key = natKey(s.name); s.types.sort((a, b) => TYPE_ORDER(a) - TYPE_ORDER(b) || textCmp(a, b)); });
-    list.sort((a, b) => natCmp(a.key, b.key));
-    const rows = list.map((s) => ({
-      inv: s.name, date: s.date, type: s.types.join(', '),
-      status: s.cancel && !s.other ? 'Cancelled' : s.refund ? 'Refunded' : 'Issued',
-      cn: s.cns.join(', '), gstin: s.gstin
-    }));
-    const choices = ['(All)'].concat(Array.from(new Set(list.map((s) => s.gstin).concat(Array.from(notes.values()).map((n) => n.gstin)).filter(Boolean))).sort());
+    // Excel pivot order: text A→Z (case-insensitive), blanks last
+    const list = Array.from(pairs.values());
+    list.forEach((p) => { p.ku = p.inv == null ? null : p.inv.toUpperCase(); p.tu = p.type == null ? null : p.type.toUpperCase(); });
+    const cmpU = (a, b) => (a === b ? 0 : a == null ? 1 : b == null ? -1 : a < b ? -1 : 1);
+    list.sort((a, b) => cmpU(a.ku, b.ku) || cmpU(a.tu, b.tu));
+    const pairsOut = list.map((p) => ({ inv: p.inv, type: p.type }));
+    const all = Array.from(invoices.values());
+    const choices = ['(All)'].concat(Array.from(new Set(all.map((s) => s.gstin).filter(Boolean))).sort());
+    const cancelOnly = (s) => s.cancel && !s.other;
     const boxes = {};
-    if (choices.length === 2) { // one GSTIN: (All) is the same set of documents
-      boxes['(All)'] = boxes[choices[1]] = seriesRows(list, 'Invoices for outward supply', (s) => s.cancel && !s.other)
-        .concat(seriesRows(Array.from(notes.values()), 'Credit Note', () => false));
-    } else choices.forEach((ch) => {
-      const pick = (s) => ch === '(All)' || s.gstin === ch;
-      boxes[ch] = seriesRows(list.filter(pick), 'Invoices for outward supply', (s) => s.cancel && !s.other)
-        .concat(seriesRows(Array.from(notes.values()).filter(pick), 'Credit Note', () => false));
+    choices.forEach((ch) => {
+      if (ch !== '(All)' && choices.length === 2) { boxes[ch] = boxes['(All)']; return; }
+      boxes[ch] = seriesRows(ch === '(All)' ? all : all.filter((s) => s.gstin === ch), 'Invoices', cancelOnly);
     });
-    return { rows, blankCancel, blankOther, choices, boxes, invoiceCount: list.length, noteCount: notes.size, hasTxn: !!tt, hasCn: !!cnCol };
+    return { pairs: pairsOut, blankCancel, choices, boxes, invoiceCount: all.length, hasTxn: !!tt };
   }
   /* Groups document numbers into series (prefix + running number) */
   function seriesRows(docs, nature, isCancelled) {
@@ -1077,34 +1062,27 @@
       hsn: ds.cols.hsn ? pivot(ds, idx, 'hsn', true) : null,
       doc: docSummary(ds, idx),
       b2b: ds.profileKey === 'B2B' ? b2bLists(ds, idx) : null,
-      choices: ['(All)'].concat(gstinList(ds, idx)),
       idx
     };
     res.ms = now() - t0;
     return res;
   }
 
-  /* ---- Raw sheet columns ---- */
+  /* ---- Raw sheet columns (Amazon MTR order). Quantity holds the NET quantity. ---- */
   function rawSpec(ds) {
     const p = PROFILES[ds.profileKey], c = ds.cols;
     const keys = ['sellerGstin', 'invoiceNumber', 'invoiceDate', 'transactionType'];
     if (p.key === 'B2B') keys.push('customerGstin', 'buyerName');
-    keys.push('quantity', 'netQuantity', 'sku', 'hsn', 'shipToState');
-    if (p.key === 'B2B') { if (c.billToState) keys.push('billToState'); if (c.customerShipGstin) keys.push('customerShipGstin'); }
-    keys.push('invoiceAmount', 'taxExclusiveGross', 'totalTax', 'cgstRate', 'sgstRate', 'utgstRate', 'igstRate',
-      'tcsCgstAmount', 'tcsSgstAmount', 'tcsUtgstAmount', 'tcsIgstAmount');
-    if (c.creditNoteNo) keys.push('creditNoteNo');
-    if (c.creditNoteDate) keys.push('creditNoteDate');
+    keys.push('quantity', 'sku', 'hsn', 'shipToState', 'invoiceAmount', 'taxExclusiveGross', 'totalTax',
+      'cgstRate', 'sgstRate', 'utgstRate', 'igstRate', 'tcsCgstAmount', 'tcsSgstAmount', 'tcsUtgstAmount', 'tcsIgstAmount');
     return keys.map((k) => {
-      if (k === 'netQuantity') return { key: k, label: 'Net Quantity', kind: 'int', get: (i) => netQty(ds, i) };
+      if (k === 'quantity') return { key: k, label: 'Quantity', kind: 'int', get: (i) => netQty(ds, i) };
       if (k === 'totalTax') return { key: k, label: 'Total Tax Amount', kind: 'num', get: (i) => totalTax(ds, i) };
       const f = FIELDS[k], col = c[k];
-      const label = f.kind === 'rate' ? f.label + ' (%)' : f.label;
-      const kind = k === 'hsn' ? 'hsn' : f.kind;
-      return { key: k, label, kind, data: col ? col.data : null };
+      return { key: k, label: f.label, kind: k === 'hsn' ? 'hsn' : f.kind, data: col ? col.data : null };
     });
   }
-  const hsnVal = (v) => (v != null && /^\d{1,15}$/.test(v) ? +v : v);
+  const hsnVal = (v) => (v != null && v.length <= 15 && /^\d+(\.\d+)?$/.test(v) ? +v : v);
 
   /* Small preview of the raw sheet (first rows) */
   function rawPreview(ds, idx, limit) {
@@ -1130,6 +1108,28 @@
     totLbl: 12, totInt: 13, totNum: 14, filtLbl: 15, filtVal: 16, boxHead: 17, boxTxt: 18, boxInt: 19, note: 20,
     lbl: 21, lblB: 22, totBlank: 23, title: 24, boxIntHi: 25, hint: 26, gen: 27, genB: 28
   };
+  /* Custom PivotTable style "MTR Pivot" – same look as the rest of the workbook,
+   * and it survives Excel's pivot refresh. (In a dxf, a solid fill colour sits in bgColor.) */
+  function pivotStyleXml() {
+    const line = 'FFD0D7E5', navy = 'FF1F3864';
+    const solid = (c) => '<fill><patternFill patternType="solid"><fgColor rgb="' + c + '"/><bgColor rgb="' + c + '"/></patternFill></fill>';
+    const b = (s, c) => '<' + s + ' style="thin"><color rgb="' + (c || line) + '"/></' + s + '>';
+    const all = '<border>' + b('left') + b('right') + b('top') + b('bottom') + b('vertical') + b('horizontal') + '</border>';
+    const dxfs = [
+      '<dxf><font><color rgb="FF1F2937"/></font>' + all + '</dxf>',                                              // 0 whole table
+      '<dxf><font><b/><color rgb="FFFFFFFF"/></font>' + solid(navy) + '</dxf>',                                  // 1 header row
+      '<dxf><font><b/><color rgb="' + navy + '"/></font>' + solid('FFD9E2F3') + '<border><top style="medium"><color rgb="' + navy + '"/></top><bottom style="medium"><color rgb="' + navy + '"/></bottom></border></dxf>', // 2 grand total
+      '<dxf>' + solid('FFF3F6FC') + '</dxf>',                                                                     // 3 row stripe
+      '<dxf><font><b/></font></dxf>',                                                                             // 4 row labels
+      '<dxf><font><b/></font>' + solid('FFDEEAF6') + '<border>' + b('left') + b('right') + b('top') + b('bottom') + '</border></dxf>', // 5 filter label
+      '<dxf>' + solid('FFDEEAF6') + '<border>' + b('left') + b('right') + b('top') + b('bottom') + '</border></dxf>' // 6 filter value
+    ];
+    const el = [['wholeTable', 0], ['headerRow', 1], ['totalRow', 2], ['firstColumn', 4], ['firstRowStripe', 3], ['pageFieldLabels', 5], ['pageFieldValues', 6]];
+    return '<dxfs count="' + dxfs.length + '">' + dxfs.join('') + '</dxfs>' +
+      '<tableStyles count="1" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"><tableStyle name="MTR Pivot" table="0" count="' + el.length + '">' +
+      el.map((e) => '<tableStyleElement type="' + e[0] + '" dxfId="' + e[1] + '"/>').join('') + '</tableStyle></tableStyles>';
+  }
+
   function stylesXml() {
     const C = { navy: 'FF1F3864', band: 'FFF3F6FC', total: 'FFD9E2F3', filt: 'FFDEEAF6', box: 'FFE2EFDA', line: 'FFD0D7E5', text: 'FF1F2937', grey: 'FF6B7280' };
     const font = (o) => `<font>${o.b ? '<b/>' : ''}${o.i ? '<i/>' : ''}<sz val="${o.sz || 11}"/><color rgb="${o.c || C.text}"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>`;
@@ -1158,7 +1158,7 @@
       xf(0, 0, 1, 164, Cn), xf(0, 3, 1, 164, Cn),  // 10,11 date (date only)
       xf(4, 4, 2, 0, L), xf(4, 4, 2, 3, R), xf(4, 4, 2, 4, R), // 12-14 totals
       xf(2, 5, 1, 0, L),                           // 15 filter label
-      xf(6, 7, 4, 49, Cn),                         // 16 filter value (dropdown)
+      xf(0, 5, 1, 0, L),                           // 16 filter value
       xf(5, 6, 3, 0, Cn + ' wrapText="1"'),        // 17 box head
       xf(0, 0, 3, 49, Cn), xf(0, 0, 3, 3, Cn),     // 18,19 box values
       xf(3, 0, 0, 0, L),                           // 20 note
@@ -1178,7 +1178,7 @@
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
       `<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>` +
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
-      '<dxfs count="1"><dxf><font><color rgb="FFB4BCCB"/></font></dxf></dxfs><tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>' +
+      pivotStyleXml() +
       '</styleSheet>';
   }
 
@@ -1423,131 +1423,242 @@
     return { cols: F, rows, lastCol };
   }
 
-  /* ---- formula helpers ---- */
+  /* ================================================================== *
+   * Real Excel PivotTables built on the Raw Data sheet
+   * ================================================================== */
   const qSheet = (n) => "'" + n.replace(/'/g, "''") + "'";
-  function critText(label) { // exact, case-insensitive match; wildcards escaped
-    return '"=' + String(label).replace(/[~*?]/g, '~$&').replace(/"/g, '""') + '"';
-  }
-  function critNum(v) { return v !== v || v == null ? '""' : String(v); }
+  const isoDate = (serial) => new Date(Math.round((serial - 25569) * 86400000)).toISOString().slice(0, 19);
 
-  function filterRow(sh, gstin) {
-    sh.row([['Seller GSTIN', S.filtLbl, 's'], [gstin, S.filtVal, 's'], ['◄ Click the GSTIN cell and pick from the dropdown – every number below updates.', S.hint, 's']], { ht: 24, bold: true, noWidth: true });
-    sh.w(0, 14); sh.w(1, Math.max(18, String(gstin).length + 4));
+  /* Distinct items of a raw column, exactly as an Excel pivot cache groups them:
+   * text case-insensitively, numbers by value, blanks as one (blank) item.
+   * Order = Excel ascending sort: numbers, then text A→Z, blank last. */
+  function cacheItems(spec, ds, idx) {
+    const map = new Map();
+    const total = idx ? idx.length : ds.n;
+    const val = (i) => { let v = spec.get ? spec.get(i) : spec.data ? spec.data[i] : null; if (spec.kind === 'hsn') v = hsnVal(v); return v; };
+    for (let k = 0; k < total; k++) {
+      const v = val(idx ? idx[k] : k);
+      let key, it;
+      if (v == null || v === '' || (typeof v === 'number' && v !== v)) { key = '\u0000'; it = { t: 'm' }; }
+      else if (typeof v === 'number') { key = 'n:' + v; it = { t: 'n', v }; }
+      else { key = 's:' + v.toUpperCase(); it = { t: 's', v }; }
+      if (!map.has(key)) { it.key = key; map.set(key, it); }
+    }
+    const items = Array.from(map.values());
+    const rank = (x) => (x.t === 'n' ? 0 : x.t === 's' ? 1 : 2);
+    items.sort((a, b) => rank(a) - rank(b) || (a.t === 'n' ? a.v - b.v : a.t === 's' ? textCmp(a.v, b.v) : 0));
+    const index = new Map(); items.forEach((it, i) => index.set(it.key, i));
+    return { items, index };
+  }
+  const itemKey = (v) => (v == null || v === '' || (typeof v === 'number' && v !== v) ? '\u0000' : typeof v === 'number' ? 'n:' + v : 's:' + String(v).toUpperCase());
+
+  /* <sharedItems> attributes Excel expects for the value types present */
+  function sharedAttrs(types) {
+    const a = [];
+    const { s, n, m, d, int, min, max } = types;
+    if (d && !s && !n) {
+      a.push('containsSemiMixedTypes="0"', 'containsNonDate="0"', 'containsDate="1"', 'containsString="0"');
+      if (m) a.push('containsBlank="1"');
+      a.push('minDate="' + isoDate(min) + '"', 'maxDate="' + isoDate(max) + '"');
+      return a.join(' ');
+    }
+    if (n && !s) { if (!m) a.push('containsSemiMixedTypes="0"'); a.push('containsString="0"'); }
+    if (m) a.push('containsBlank="1"');
+    if (n && s) a.push('containsMixedTypes="1"');
+    if (n) { a.push('containsNumber="1"'); if (int) a.push('containsInteger="1"'); a.push('minValue="' + min + '"', 'maxValue="' + max + '"'); }
+    if (s === 'long') a.push('longText="1"');
+    return a.join(' ');
+  }
+  function columnTypes(spec, ds, idx) {
+    const t = { s: false, n: false, m: false, d: spec.kind === 'date', int: true, min: Infinity, max: -Infinity };
+    const total = idx ? idx.length : ds.n;
+    for (let k = 0; k < total; k++) {
+      const i = idx ? idx[k] : k;
+      let v = spec.get ? spec.get(i) : spec.data ? spec.data[i] : null;
+      if (spec.kind === 'hsn') v = hsnVal(v);
+      if (spec.key === 'invoiceDate' && (v == null || v !== v) && ds.dateText[i]) v = ds.dateText[i];
+      if (v == null || v === '' || (typeof v === 'number' && v !== v)) { t.m = true; continue; }
+      if (typeof v === 'number') { t.n = true; if (v % 1) t.int = false; if (v < t.min) t.min = v; if (v > t.max) t.max = v; }
+      else { if (v.length > 255) t.s = 'long'; else if (!t.s) t.s = true; }
+    }
+    if (t.d && (t.s || !t.n)) t.d = false;
+    if (t.d) t.n = false; // dates are described as dates
+    if (t.d && t.min === Infinity) t.d = false;
+    return t;
   }
 
-  /* Pivot-style sheet with live SUMIFS formulas driven by the GSTIN dropdown */
-  function buildPivotSheet(pv, firstHeader, firstKey, numericLabel, sst, ref, gstin) {
+  function pivotCacheXml(spec, ds, idx, axis, sheetName, lastCol, lastRow) {
+    const fields = spec.map((s, f) => {
+      const fmt = s.kind === 'date' ? ' numFmtId="164"' : ' numFmtId="0"';
+      if (axis[f]) {
+        const items = axis[f].items;
+        const t = { s: items.some((x) => x.t === 's') ? (items.some((x) => x.t === 's' && x.v.length > 255) ? 'long' : true) : false, n: items.some((x) => x.t === 'n'), m: items.some((x) => x.t === 'm'), d: false, int: items.every((x) => x.t !== 'n' || x.v % 1 === 0) };
+        const nums = items.filter((x) => x.t === 'n').map((x) => x.v);
+        t.min = nums.length ? Math.min.apply(null, nums) : 0; t.max = nums.length ? Math.max.apply(null, nums) : 0;
+        const attrs = sharedAttrs(t);
+        const body = items.map((x) => (x.t === 'm' ? '<m/>' : x.t === 'n' ? '<n v="' + x.v + '"/>' : '<s v="' + escapeXml(x.v) + '"/>')).join('');
+        return '<cacheField name="' + escapeXml(s.label) + '"' + fmt + '><sharedItems' + (attrs ? ' ' + attrs : '') + ' count="' + items.length + '">' + body + '</sharedItems></cacheField>';
+      }
+      const attrs = sharedAttrs(columnTypes(s, ds, idx));
+      return '<cacheField name="' + escapeXml(s.label) + '"' + fmt + '><sharedItems' + (attrs ? ' ' + attrs : '') + '/></cacheField>';
+    });
+    const nowSerial = (Date.now() / 86400000 + 25569).toFixed(6);
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1" refreshOnLoad="1" refreshedBy="MTR Studio" refreshedDate="' + nowSerial + '" createdVersion="6" refreshedVersion="6" minRefreshableVersion="3" recordCount="0">' +
+      '<cacheSource type="worksheet"><worksheetSource ref="A1:' + lastCol + lastRow + '" sheet="' + escapeXml(sheetName) + '"/></cacheSource>' +
+      '<cacheFields count="' + fields.length + '">' + fields.join('') + '</cacheFields></pivotCacheDefinition>';
+  }
+
+  /* rowItems: each line lists the item indexes that differ from the line above (r = repeated count) */
+  function rowItemsXml(tuples) {
+    const out = [];
+    let prev = null;
+    tuples.forEach((t) => {
+      let r = 0;
+      if (prev) while (r < t.length - 1 && prev[r] === t[r]) r++;
+      out.push('<i' + (r ? ' r="' + r + '"' : '') + '>' + t.slice(r).map((v) => (v ? '<x v="' + v + '"/>' : '<x/>')).join('') + '</i>');
+      prev = t;
+    });
+    out.push('<i t="grand"><x/></i>');
+    return '<rowItems count="' + out.length + '">' + out.join('') + '</rowItems>';
+  }
+
+  const FILL_DOWN = '<extLst><ext uri="{2946ED86-A175-432a-8AC1-64E0C546D7DE}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:pivotField fillDownLabels="1"/></ext></extLst>';
+  function pivotTableXml(o) {
+    const nCols = o.rowFlds.length + o.dataFlds.length;
+    const ref = 'A3:' + colLetter(Math.max(nCols, 1) - 1) + (3 + o.tuples.length + 1);
+    const pf = [];
+    for (let f = 0; f < o.nFields; f++) {
+      const ri = o.rowFlds.indexOf(f);
+      if (ri !== -1) {
+        const n = o.axis[f].items.length;
+        let items = ''; for (let k = 0; k < n; k++) items += '<item x="' + k + '"/>';
+        pf.push('<pivotField axis="axisRow" compact="0" outline="0" showAll="0" defaultSubtotal="0"' + (o.numFmt[f] ? ' numFmtId="' + o.numFmt[f] + '"' : '') + ' sortType="ascending"><items count="' + n + '">' + items + '</items>' + FILL_DOWN + '</pivotField>');
+      } else if (f === o.pageFld) {
+        const n = o.axis[f].items.length;
+        let items = ''; for (let k = 0; k < n; k++) items += '<item x="' + k + '"/>';
+        pf.push('<pivotField axis="axisPage" compact="0" outline="0" showAll="0" sortType="ascending"><items count="' + (n + 1) + '">' + items + '<item t="default"/></items></pivotField>');
+      } else if (o.dataFlds.some((d) => d.fld === f)) {
+        pf.push('<pivotField dataField="1" compact="0" outline="0" showAll="0"/>');
+      } else pf.push('<pivotField compact="0" outline="0" showAll="0"/>');
+    }
+    const nd = o.dataFlds.length;
+    let colPart;
+    if (nd > 1) {
+      colPart = '<colFields count="1"><field x="-2"/></colFields><colItems count="' + nd + '"><i><x/></i>';
+      for (let k = 1; k < nd; k++) colPart += '<i i="' + k + '"><x v="' + k + '"/></i>';
+      colPart += '</colItems>';
+    } else colPart = '<colItems count="1"><i/></colItems>';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="' + o.name + '" cacheId="' + o.cacheId + '" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" updatedVersion="6" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="6" indent="0" compact="0" compactData="0" outline="1" outlineData="1" multipleFieldFilters="0">' +
+      '<location ref="' + ref + '" firstHeaderRow="' + (nd > 1 ? 0 : 1) + '" firstDataRow="1" firstDataCol="' + (nd ? o.rowFlds.length : 1) + '" rowPageCount="1" colPageCount="1"/>' +
+      '<pivotFields count="' + o.nFields + '">' + pf.join('') + '</pivotFields>' +
+      '<rowFields count="' + o.rowFlds.length + '">' + o.rowFlds.map((f) => '<field x="' + f + '"/>').join('') + '</rowFields>' +
+      rowItemsXml(o.tuples) + colPart +
+      '<pageFields count="1"><pageField fld="' + o.pageFld + '" hier="-1"/></pageFields>' +
+      (nd ? '<dataFields count="' + nd + '">' + o.dataFlds.map((d) => '<dataField name="' + escapeXml(d.name) + '" fld="' + d.fld + '" baseField="0" baseItem="0" numFmtId="' + d.numFmtId + '"/>').join('') + '</dataFields>' : '') +
+      '<pivotTableStyleInfo name="MTR Pivot" showRowHeaders="1" showColHeaders="1" showRowStripes="1" showColStripes="0" showLastColumn="1"/>' +
+      '</pivotTableDefinition>';
+  }
+
+  /* B2C Sales / HSN Summary: pivot definition + the same table drawn in the cells */
+  function buildPivotSheet(pv, firstKey, numericLabel, sst, P) {
     const sh = new SheetBuilder(sst);
-    const rateLabels = { cgstRate: 'CGST Rate (%)', sgstRate: 'SGST Rate (%)', utgstRate: 'UTGST Rate (%)', igstRate: 'IGST Rate (%)' };
-    const heads = [firstHeader].concat(pv.rateFields.map((f) => rateLabels[f]), ['Net Quantity', 'Tax Exclusive Gross', 'Total Tax Amount']);
-    filterRow(sh, gstin);
+    const f0 = P.fieldOf[firstKey];
+    const rateKeys = pv.rateFields;
+    const rowFlds = [f0].concat(rateKeys.map((k) => P.fieldOf[k]));
+    const dataFlds = [
+      { fld: P.fieldOf.quantity, name: 'Sum of Quantity', numFmtId: 3 },
+      { fld: P.fieldOf.taxExclusiveGross, name: 'Sum of Tax Exclusive Gross', numFmtId: 4 },
+      { fld: P.fieldOf.totalTax, name: 'Sum of Total Tax Amount', numFmtId: 4 }
+    ];
+    const heads = rowFlds.map((f) => P.spec[f].label).concat(dataFlds.map((d) => d.name));
+    sh.row([['Seller GSTIN', S.filtLbl, 's'], ['(All)', S.filtVal, 's']], { ht: 20, bold: true });
     sh.blank();
-    sh.row(heads.map((h) => [h, S.head, 's']), { ht: 34, bold: true });
-    heads.forEach((h, i) => sh.w(i, h.length * 1.05 + 2));
-    const R = (key) => ref.sheet + '!$' + ref.col[key] + '$2:$' + ref.col[key] + '$' + ref.last;
-    const sumifs = (valKey, crit, withG) => 'SUMIFS(' + R(valKey) + crit + (withG ? ',' + R('sellerGstin') + ',$B$1' : '') + ')';
-    const valKeys = ['netQuantity', 'taxExclusiveGross', 'totalTax'];
+    sh.row(heads.map((h) => [h, S.head, 's']), { ht: 30, bold: true });
+    heads.forEach((h, i) => sh.w(i, h.length * 1.1 + 2));
+    const tuples = [];
     let band = 0, prev = null;
-    const first = 4, nRows = pv.rows.length;
     pv.rows.forEach((r) => {
+      const labRaw = r.label == null ? null : (numericLabel && r.labelIsNum ? r.labelNum : r.label);
+      const t = [P.axis[f0].index.get(itemKey(labRaw))].concat(r.rates.map((v, k) => P.axis[P.fieldOf[rateKeys[k]]].index.get(itemKey(v))));
+      tuples.push(t);
       const key = r.label == null ? '\u0000' : String(r.label).toUpperCase();
       if (prev !== null && key !== prev) band ^= 1;
       prev = key;
-      const lab = r.label == null ? '(blank)' : (numericLabel && r.labelIsNum ? r.labelNum : r.label);
-      let crit = ',' + R(firstKey) + ',' + (r.label == null ? '""' : (numericLabel && r.labelIsNum ? String(r.labelNum) : critText(r.label)));
-      pv.rateFields.forEach((f, k) => { crit += ',' + R(f) + ',' + critNum(r.rates[k]); });
+      const lab = labRaw == null ? '(blank)' : labRaw;
       const cells = [[lab, band ? S.lblB : S.lbl, typeof lab === 'number' ? 'g' : 's']];
-      r.rates.forEach((v) => cells.push([v !== v ? null : v, band ? S.rateB : S.rate, 'r']));
-      const cached = [r.qty, r.gross, r.tax];
-      valKeys.forEach((vk, k) => {
-        cells.push([{ f: 'IF($B$1="(All)",' + sumifs(vk, crit, false) + ',' + sumifs(vk, crit, true) + ')', v: cached[k] }, k === 0 ? (band ? S.intB : S.int) : (band ? S.numB : S.num), k === 0 ? 'i' : 'n']);
-      });
+      r.rates.forEach((v) => cells.push([v !== v ? '(blank)' : v, band ? S.rateB : S.rate, 'r']));
+      cells.push([r.qty, band ? S.intB : S.int, 'i'], [r.gross, band ? S.numB : S.num, 'n'], [r.tax, band ? S.numB : S.num, 'n']);
       sh.row(cells, { bold: true });
     });
-    const last = first + nRows - 1, qc = 1 + pv.rateFields.length;
     const tot = [['Grand Total', S.totLbl, 's']];
-    pv.rateFields.forEach(() => tot.push([null, S.totBlank, null]));
-    [pv.total.qty, pv.total.gross, pv.total.tax].forEach((v, k) => {
-      const L = colLetter(qc + k);
-      tot.push([nRows ? { f: 'SUBTOTAL(109,' + L + first + ':' + L + last + ')', v } : 0, k === 0 ? S.totInt : S.totNum, k === 0 ? 'i' : 'n']);
-    });
-    sh.row(tot, { ht: 24, bold: true });
-    sh.row([]);
-    sh.row([['Net Quantity = Shipment quantity − Refund quantity (cancelled orders count 0). Use the filter buttons in row 3 to narrow the table – the Grand Total follows the filter.', S.note, 's']], { noWidth: true });
-    sh.filterRef = 'A3:' + colLetter(heads.length - 1) + Math.max(last, 3);
-    if (nRows) {
-      const q = colLetter(qc), g = colLetter(qc + 1), t = colLetter(qc + 2);
-      sh.cf = [{ ref: 'A' + first + ':' + t + last, formula: 'AND($' + q + first + '=0,$' + g + first + '=0,$' + t + first + '=0)' }];
-    }
+    rateKeys.forEach(() => tot.push([null, S.totBlank, null]));
+    tot.push([pv.total.qty, S.totInt, 'i'], [pv.total.gross, S.totNum, 'n'], [pv.total.tax, S.totNum, 'n']);
+    sh.row(tot, { ht: 22, bold: true });
+    const numFmt = {}; rateKeys.forEach((k) => { numFmt[P.fieldOf[k]] = 165; });
+    sh.pivot = { rowFlds, dataFlds, tuples, numFmt };
     return sh;
   }
 
-  /* Doc Summary: invoice list (one row per invoice) + GSTR-1 Table 13 box driven by the dropdown */
-  function buildDocSheet(doc, sst, gstin, listsRef) {
+  /* Doc Summary: pivot (Invoice Number × Transaction Type) + series box that follows the GSTIN filter */
+  function buildDocSheet(doc, sst, P, listsRef) {
     const sh = new SheetBuilder(sst);
-    const heads = ['Invoice Number', 'Invoice Date', 'Transaction Type', 'Status', 'Credit Note No', 'Seller GSTIN'];
-    const box = 7; // column H
-    const boxHeads = ['Nature of Document', 'Sr. No. From', 'Sr. No. To', 'Total Number', 'Cancelled', 'Net Issued'];
-    filterRow(sh, gstin);
-    sh.blank();
-    const K = listsRef.boxRows;
+    const rowFlds = [P.fieldOf.invoiceNumber].concat(doc.hasTxn ? [P.fieldOf.transactionType] : []);
+    const K = listsRef.boxRows, multi = listsRef.multi;
+    const boxCol = 3; // column D
+    const boxHeads = (multi ? ['Series'] : []).concat(['Minimum Invoice Number', 'Maximum Invoice Number', 'Total Number of invoice', 'Cancelled', 'Final Invoice Number']);
     const cur = doc.boxes['(All)'] || [];
     const lines = [];
     for (let n = 1; n <= K; n++) {
-      const rowVals = cur[n - 1];
-      const cached = rowVals ? [rowVals.nature + (rowVals.series && rowVals.series !== '(numeric)' && countSeries(cur, rowVals.nature) > 1 ? ' (' + rowVals.series + ')' : ''), rowVals.min, rowVals.max, rowVals.total, rowVals.cancelled, rowVals.final] : ['', '', '', '', '', ''];
+      const s = cur[n - 1];
+      const cached = s ? (multi ? [s.series] : []).concat([s.min, s.max, s.total, s.cancelled, s.final]) : boxHeads.map(() => '');
       lines.push(cached.map((cv, k) => {
-        const colL = listsRef.cols[k];
+        const kk = multi ? k : k + 1; // Lists columns: D series, E min, F max, G total, H cancelled, I final
+        const colL = listsRef.cols[kk];
         const f = 'IFERROR(INDEX(Lists!$' + colL + '$2:$' + colL + '$' + listsRef.last + ',MATCH($B$1&"|' + n + '",Lists!$C$2:$C$' + listsRef.last + ',0)),"")';
-        return [{ f, v: cv === '' ? '' : cv }, k === 5 ? S.boxIntHi : k >= 3 ? S.boxInt : S.boxTxt, k >= 3 ? 'i' : 's'];
+        const isNum = kk >= 3;
+        return [{ f, v: cv === '' ? '' : cv }, kk === 5 ? S.boxIntHi : isNum ? S.boxInt : S.boxTxt, isNum ? 'i' : 's'];
       }));
     }
-    const notes = [
-      'Cancelled = numbers in the series that were fully cancelled, plus any numbers missing from the series.',
-      'Credit Notes come from the "Credit Note No" column (refunds).'
-    ];
-    if (doc.blankCancel) notes.push('Orders cancelled before an invoice number was issued (not part of the series): ' + doc.blankCancel);
-    const data = doc.rows;
-    const listFirst = 4, listLast = listFirst + data.length - 1;
-    const nRows = Math.max(data.length + 1, K + 1 + notes.length + 1);
-    let band = 0;
-    for (let k = 0; k <= nRows; k++) {
+    const notes = ['Cancelled = invoice numbers in the series that were fully cancelled, plus any missing numbers.'];
+    if (doc.blankCancel > 0) notes.push('Cancelled orders without an invoice number (not part of the series): ' + doc.blankCancel);
+    // row 1: pivot filter, row 2: box header
+    sh.row([['Seller GSTIN', S.filtLbl, 's'], ['(All)', S.filtVal, 's']], { ht: 20, bold: true });
+    const r2 = []; boxHeads.forEach((h, i) => { r2[boxCol + i] = [h, S.boxHead, 's']; });
+    sh.row(r2, { ht: 36, noWidth: true });
+    const pairs = doc.pairs, tuples = [];
+    const nRows = Math.max(pairs.length + 2, K + 1 + notes.length + 1);
+    let prevInv = null, band = 0;
+    for (let k = 0; k < nRows; k++) {
       const cells = [];
-      if (k === 0) heads.forEach((h, i) => { cells[i] = [h, S.head, 's']; });
-      else if (k <= data.length) {
-        const d = data[k - 1];
-        band = (k - 1) & 1;
-        cells[0] = [d.inv, band ? S.lblB : S.lbl, 's'];
-        cells[1] = [d.date, band ? S.dateB : S.date, 'd'];
-        cells[2] = [doc.hasTxn ? d.type : '', band ? S.txtB : S.txt, 's'];
-        cells[3] = [d.status, band ? S.txtB : S.txt, 's'];
-        cells[4] = [d.cn, band ? S.txtB : S.txt, 's'];
-        cells[5] = [d.gstin, band ? S.txtB : S.txt, 's'];
-      } else if (k === data.length + 1) {
-        cells[0] = ['Total invoices', S.totLbl, 's'];
-        cells[1] = [data.length ? { f: 'SUBTOTAL(103,A' + listFirst + ':A' + listLast + ')', v: data.length } : 0, S.totInt, 'i'];
-        for (let i = 2; i < heads.length; i++) cells[i] = [null, S.totBlank, null];
+      if (k === 0) { cells[0] = ['Invoice Number', S.head, 's']; if (doc.hasTxn) cells[1] = ['Transaction Type', S.head, 's']; }
+      else if (k <= pairs.length) {
+        const pr = pairs[k - 1];
+        const t = [P.axis[rowFlds[0]].index.get(itemKey(pr.inv))];
+        if (doc.hasTxn) t.push(P.axis[rowFlds[1]].index.get(itemKey(pr.type)));
+        tuples.push(t);
+        const key = pr.inv == null ? '\u0000' : pr.inv.toUpperCase();
+        if (prevInv !== null && key !== prevInv) band ^= 1;
+        prevInv = key;
+        cells[0] = [pr.inv == null ? '(blank)' : pr.inv, band ? S.lblB : S.lbl, 's'];
+        if (doc.hasTxn) cells[1] = [pr.type == null ? '(blank)' : pr.type, band ? S.txtB : S.txt, 's'];
+      } else if (k === pairs.length + 1) {
+        cells[0] = ['Grand Total', S.totLbl, 's']; if (doc.hasTxn) cells[1] = [null, S.totBlank, null];
       }
-      // box on the right, header on the list header row
-      if (k === 0) boxHeads.forEach((h, i) => { cells[box + i] = [h, S.boxHead, 's']; });
-      else if (k <= K) lines[k - 1].forEach((c, i) => { cells[box + i] = c; });
-      sh.row(cells, k === 0 ? { ht: 34, bold: true } : { bold: true });
-      const ni = k - K - 2;
+      if (k < K) lines[k].forEach((c, i) => { cells[boxCol + i] = c; });
+      sh.row(cells, k === 0 ? { ht: 30, bold: true } : { bold: true });
+      const ni = k - K - 1;
       if (ni >= 0 && ni < notes.length) {
         const last = sh.parts.pop();
-        sh.parts.push(last.replace('</row>', '<c r="' + colLetter(box) + sh.rowN + '" s="' + S.note + '" t="s"><v>' + sst.id(notes[ni]) + '</v></c></row>'));
+        sh.parts.push(last.replace('</row>', '<c r="' + colLetter(boxCol) + sh.rowN + '" s="' + S.note + '" t="s"><v>' + sst.id(notes[ni]) + '</v></c></row>'));
       }
     }
-    heads.forEach((h, i) => sh.w(i, h.length * 1.1 + 3));
-    sh.widths[6] = 2;
-    sh.w(box, 28);
-    for (let i = 1; i < boxHeads.length; i++) sh.w(box + i, 14);
-    sh.maxCol = Math.max(sh.maxCol, box + boxHeads.length);
-    sh.filterRef = 'A3:F' + Math.max(listLast, 3);
-    if (data.length) sh.cf = [{ ref: 'A' + listFirst + ':F' + listLast, formula: 'AND($B$1<>"(All)",$F' + listFirst + '<>$B$1)' }];
+    sh.w(0, 'Invoice Number'.length * 1.1 + 2); sh.w(1, 'Transaction Type'.length * 1.1 + 2);
+    sh.widths[2] = 2;
+    for (let i = 0; i < boxHeads.length; i++) sh.widths[boxCol + i] = Math.max(sh.widths[boxCol + i] || 0, 20);
+    sh.maxCol = Math.max(sh.maxCol, boxCol + boxHeads.length);
+    sh.pivot = { rowFlds, dataFlds: [], tuples, numFmt: {} };
     return sh;
   }
-  function countSeries(rows, nature) { return rows.filter((r) => r.nature === nature).length; }
 
   /* B2B list sheets (GSTR-1 4A invoices / 9B credit notes) */
   function buildListSheet(sst, title, heads, rows, rowCells, totals, note) {
@@ -1597,32 +1708,31 @@
     return sh;
   }
 
-  /* Hidden helper sheet: GSTIN list for the dropdown + Doc Summary lookup table */
-  function buildListsSheet(sst, choices, doc) {
+  /* Hidden helper sheet: Doc Summary series per GSTIN (looked up by the pivot filter value in B1) */
+  function buildListsSheet(sst, doc) {
     const sh = new SheetBuilder(sst);
     const rows = [];
     let K = 1;
-    choices.forEach((ch) => {
+    doc.choices.forEach((ch) => {
       const b = doc.boxes[ch] || [];
       K = Math.max(K, b.length);
-      b.forEach((r, n) => rows.push([ch + '|' + (n + 1), r.nature + (r.series && r.series !== '(numeric)' && countSeries(b, r.nature) > 1 ? ' (' + r.series + ')' : ''), r.min, r.max, r.total, r.cancelled, r.final]));
+      b.forEach((r, n) => rows.push([ch + '|' + (n + 1), r.series, r.min, r.max, r.total, r.cancelled, r.final]));
     });
-    const n = Math.max(choices.length, rows.length + 1);
+    const n = Math.max(doc.choices.length, rows.length + 1);
     for (let i = 0; i < n; i++) {
       const cells = [];
-      if (i < choices.length) cells[0] = [choices[i], S.def, 's'];
-      if (i === 0) ['Key', 'Nature', 'From', 'To', 'Total', 'Cancelled', 'Net'].forEach((h, k) => { cells[2 + k] = [h, S.def, 's']; });
+      if (i < doc.choices.length) cells[0] = [doc.choices[i], S.def, 's'];
+      if (i === 0) ['Key', 'Series', 'Min', 'Max', 'Total', 'Cancelled', 'Final'].forEach((h, k) => { cells[2 + k] = [h, S.def, 's']; });
       else if (i - 1 < rows.length) rows[i - 1].forEach((v, k) => { cells[2 + k] = [v, S.def, typeof v === 'number' ? 'i' : 's']; });
       sh.row(cells, { noWidth: true });
     }
-    return { sh, boxRows: K, last: Math.max(2, rows.length + 1), cols: ['D', 'E', 'F', 'G', 'H', 'I'], choicesCount: choices.length };
+    return { sh, boxRows: K, multi: K > 1, last: Math.max(2, rows.length + 1), cols: ['D', 'E', 'F', 'G', 'H', 'I'] };
   }
 
   async function buildWorkbook(ds, an, opts, onProgress) {
     const t0 = now();
     const profile = PROFILES[ds.profileKey];
     const names = profile.sheetNames;
-    const gstin = '(All)';
     const total = an.idx ? an.idx.length : ds.n;
     if (total > 1048575) throw new Error('This report has ' + total.toLocaleString('en-IN') + ' rows, but an Excel sheet holds at most 1,048,575. Please split the report by date and convert each part.');
     const zip = new ZipWriter();
@@ -1630,63 +1740,86 @@
     const level = total > 200000 ? 1 : total > 50000 ? 3 : 6;
     const footer = 'Generated by MTR Studio · Created & Designed by Praveen Kumar';
     const spec = rawSpec(ds);
-    const col = {}; spec.forEach((s, i) => { col[s.key] = colLetter(i); });
-    const ref = { sheet: qSheet(names[0]), col, last: Math.max(total + 1, 2) };
+    const fieldOf = {}; spec.forEach((s, i) => { fieldOf[s.key] = i; });
     let raw;
     await zip.addFile('xl/worksheets/sheet1.xml', async (emit) => {
-      raw = await writeRawSheet(ds, an.idx, spec, sst, emit, { tab: 'FF1F3864', selected: true, freezeRow: 1, footer, maxWidth: 60 }, (p) => onProgress && onProgress(p * 0.9));
+      raw = await writeRawSheet(ds, an.idx, spec, sst, emit, { tab: 'FF1F3864', selected: true, freezeRow: 1, footer, maxWidth: 60 }, (p) => onProgress && onProgress(p * 0.85));
     }, level);
 
-    const lists = buildListsSheet(sst, an.choices, an.doc);
-    const val = { cell: 'B1', list: 'GSTIN_List' };
-    const sheets = []; // [name, xml, filterRef]
-    const pv = (p, header, key, numeric, tab) => {
-      const sh = buildPivotSheet(p, header, key, numeric, sst, ref, gstin);
-      return [sh.xml({ tab, freezeRow: 3, footer, maxWidth: 45, autoFilter: sh.filterRef, validation: val, active: 'B1', cf: sh.cf }), sh.filterRef];
-    };
+    // ---- pivot cache: one cache on the Raw Data sheet, shared by every pivot
+    const usePivots = total > 0;
+    const axisKeys = ['sellerGstin', 'shipToState', 'cgstRate', 'sgstRate', 'utgstRate', 'igstRate', 'hsn', 'invoiceNumber', 'transactionType'];
+    const axis = {};
+    if (usePivots) axisKeys.forEach((k) => { if (fieldOf[k] != null) axis[fieldOf[k]] = cacheItems(spec[fieldOf[k]], ds, an.idx); });
+    const P = { spec, fieldOf, axis };
+
+    const sheets = []; // { name, xml, pivot? }
+    const pivotSheet = (sh, tab) => ({ xml: sh.xml({ tab, freezeRow: 3, footer, maxWidth: 45 }), pivot: sh.pivot });
+    const msg = (text, tab) => ({ xml: buildMessageSheet(text, sst).xml({ tab, footer }) });
     const B2B = profile.key === 'B2B';
-    if (!B2B) {
-      sheets.push(pv(an.state, 'Ship To State', 'shipToState', false, 'FF2F75B5'));
-    } else {
+    if (!B2B) sheets.push(usePivots ? pivotSheet(buildPivotSheet(an.state, 'shipToState', false, sst, P), 'FF2F75B5') : msg('No data rows in this report.', 'FF2F75B5'));
+    else {
       const inv = buildB2BInvoiceSheet(an.b2b, sst);
-      sheets.push([inv.xml({ tab: 'FF2F75B5', freezeRow: 3, footer, maxWidth: 45, autoFilter: inv.filterRef }), inv.filterRef]);
+      sheets.push({ xml: inv.xml({ tab: 'FF2F75B5', freezeRow: 3, footer, maxWidth: 45, autoFilter: inv.filterRef }), filter: inv.filterRef });
       const cn = buildB2BNoteSheet(an.b2b, sst);
-      sheets.push([cn.xml({ tab: 'FFC0504D', freezeRow: 3, footer, maxWidth: 45, autoFilter: cn.filterRef }), cn.filterRef]);
+      sheets.push({ xml: cn.xml({ tab: 'FFC0504D', freezeRow: 3, footer, maxWidth: 45, autoFilter: cn.filterRef }), filter: cn.filterRef });
     }
-    if (an.hsn) sheets.push(pv(an.hsn, 'HSN / SAC', 'hsn', true, 'FF548235'));
-    else sheets.push([buildMessageSheet('HSN Summary needs the "HSN / SAC" column. Map it on the website and download again.', sst).xml({ tab: 'FF548235', footer }), null]);
-    const dsh = buildDocSheet(an.doc, sst, gstin, lists);
-    sheets.push([dsh.xml({ tab: 'FFBF8F00', freezeRow: 3, footer, maxWidth: 45, autoFilter: dsh.filterRef, validation: val, active: 'B1', cf: dsh.cf }), dsh.filterRef]);
-    for (let i = 0; i < sheets.length; i++) await zip.addText('xl/worksheets/sheet' + (i + 2) + '.xml', sheets[i][0]);
-    const listsIdx = sheets.length + 2;
-    await zip.addText('xl/worksheets/sheet' + listsIdx + '.xml', lists.sh.xml({ tab: 'FF9CA3AF', footer }));
-    if (onProgress) onProgress(0.93);
+    if (!an.hsn) sheets.push(msg('HSN Summary needs the "HSN / SAC" column. Map it on the website and download again.', 'FF548235'));
+    else sheets.push(usePivots ? pivotSheet(buildPivotSheet(an.hsn, 'hsn', true, sst, P), 'FF548235') : msg('No data rows in this report.', 'FF548235'));
+    const lists = buildListsSheet(sst, an.doc);
+    sheets.push(usePivots ? pivotSheet(buildDocSheet(an.doc, sst, P, lists), 'FFBF8F00') : msg('No data rows in this report.', 'FFBF8F00'));
 
     const enc = new TextEncoder();
+    const pivots = [];
+    for (let i = 0; i < sheets.length; i++) {
+      const no = i + 2;
+      await zip.addText('xl/worksheets/sheet' + no + '.xml', sheets[i].xml);
+      if (sheets[i].pivot) {
+        const pn = pivots.length + 1;
+        pivots.push(pn);
+        const pv = sheets[i].pivot;
+        await zip.addText('xl/worksheets/_rels/sheet' + no + '.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" Target="../pivotTables/pivotTable' + pn + '.xml"/></Relationships>');
+        await zip.addText('xl/pivotTables/pivotTable' + pn + '.xml', pivotTableXml({ name: 'PivotTable' + pn, cacheId: 1, nFields: spec.length, rowFlds: pv.rowFlds, pageFld: fieldOf.sellerGstin, dataFlds: pv.dataFlds, tuples: pv.tuples, axis, numFmt: pv.numFmt }));
+        await zip.addText('xl/pivotTables/_rels/pivotTable' + pn + '.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>');
+      }
+    }
+    if (pivots.length) {
+      await zip.addFile('xl/pivotCache/pivotCacheDefinition1.xml', async (emit) => { await emit(enc.encode(pivotCacheXml(spec, ds, an.idx, axis, names[0], raw.lastCol, raw.rows))); }, level);
+      await zip.addText('xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheRecords" Target="pivotCacheRecords1.xml"/></Relationships>');
+      await zip.addText('xl/pivotCache/pivotCacheRecords1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotCacheRecords xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" count="0"/>');
+    }
+    const listsNo = sheets.length + 2;
+    await zip.addText('xl/worksheets/sheet' + listsNo + '.xml', lists.sh.xml({ tab: 'FF9CA3AF', footer }));
+    if (onProgress) onProgress(0.93);
     await zip.addFile('xl/sharedStrings.xml', (emit) => sst.write(emit, enc), level);
+
     const allNames = names.concat(['Lists']);
     const nSheets = allNames.length;
     const sheetsXml = allNames.map((n, i) => '<sheet name="' + escapeXml(n) + '" sheetId="' + (i + 1) + '"' + (n === 'Lists' ? ' state="hidden"' : '') + ' r:id="rId' + (i + 1) + '"/>').join('');
-    const filterRefs = [['A1:' + raw.lastCol + raw.rows]].concat(sheets.map((s) => s[1]));
+    const filterRefs = ['A1:' + raw.lastCol + raw.rows].concat(sheets.map((s) => s.filter || null));
     const fdb = filterRefs.map((r, i) => {
       if (!r) return '';
       const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(String(r));
       return '<definedName name="_xlnm._FilterDatabase" localSheetId="' + i + '" hidden="1">' + escapeXml(qSheet(allNames[i])) + '!$' + m[1] + '$' + m[2] + ':$' + m[3] + '$' + m[4] + '</definedName>';
     }).join('');
-    const definedNames = '<definedNames>' + fdb + '<definedName name="GSTIN_List">Lists!$A$1:$A$' + lists.choicesCount + '</definedName></definedNames>';
     const range = []; for (let i = 1; i <= nSheets; i++) range.push(i);
+    const relPivotCache = 'rId' + (nSheets + 3);
     await zip.addText('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
       range.map((i) => '<Override PartName="/xl/worksheets/sheet' + i + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') +
+      pivots.map((pn) => '<Override PartName="/xl/pivotTables/pivotTable' + pn + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/>').join('') +
+      (pivots.length ? '<Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/><Override PartName="/xl/pivotCache/pivotCacheRecords1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml"/>' : '') +
       '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>');
     await zip.addText('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>');
     const iso = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
     await zip.addText('docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Amazon ' + profile.key + ' GST Report</dc:title><dc:creator>Praveen Kumar</dc:creator><cp:lastModifiedBy>MTR Studio</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:modified></cp:coreProperties>');
     await zip.addText('docProps/app.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application><Company>MTR Studio by Praveen Kumar</Company></Properties>');
     await zip.addText('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr defaultThemeVersion="164011"/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="15000" activeTab="0"/></bookViews><sheets>' + sheetsXml + '</sheets>' +
-      definedNames + '<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>');
+      (fdb ? '<definedNames>' + fdb + '</definedNames>' : '') + '<calcPr calcId="191029" fullCalcOnLoad="1"/>' +
+      (pivots.length ? '<pivotCaches><pivotCache cacheId="1" r:id="' + relPivotCache + '"/></pivotCaches>' : '') + '</workbook>');
     await zip.addText('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       range.map((i) => '<Relationship Id="rId' + i + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + i + '.xml"/>').join('') +
-      '<Relationship Id="rId' + (nSheets + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId' + (nSheets + 2) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>');
+      '<Relationship Id="rId' + (nSheets + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId' + (nSheets + 2) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>' +
+      (pivots.length ? '<Relationship Id="' + relPivotCache + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition1.xml"/>' : '') + '</Relationships>');
     await zip.addText('xl/styles.xml', stylesXml());
     const parts = zip.finish();
     if (onProgress) onProgress(1);

@@ -314,7 +314,7 @@
     sel.innerHTML = '<option value="(All)"' + (cur === '(All)' ? ' selected' : '') + '>(All) · ' + n + ' GSTIN' + (n === 1 ? '' : 's') + '</option>' +
       state.gstins.map((g) => '<option value="' + esc(g) + '"' + (g === cur ? ' selected' : '') + '>' + esc(g) + '</option>').join('');
     sel.disabled = false;
-    $('#gstinHint').textContent = n ? 'The downloaded Excel also has a working GSTIN dropdown on every summary sheet.' : 'No “Seller Gstin” column in this file.';
+    $('#gstinHint').textContent = n ? 'In the Excel, every summary sheet is a PivotTable with its own Seller GSTIN filter.' : 'No “Seller Gstin” column in this file.';
   }
   $('#gstinSel').addEventListener('change', (e) => {
     if (state.busy) { e.target.value = state.analysis.gstin; toast('Please wait – still building the current report.'); return; }
@@ -329,7 +329,7 @@
     $('#kpis').innerHTML =
       card('Rows', int(k.rows), state.info.skipped ? state.info.skipped + ' ignored' : 'all valid', '#6366f1') +
       card('Invoices', int(k.invoices), k.states + ' ship-to states', '#8b5cf6') +
-      card('Net quantity', int(k.qty), 'shipped − refunded', '#06b6d4') +
+      card('Quantity', int(k.qty), 'net of refunds & cancels', '#06b6d4') +
       card('Taxable value', compactINR(k.gross), Math.abs(k.gross) >= 1e5 ? '₹' + money(k.gross) : 'excluding GST', '#10b981', '₹' + money(k.gross)) +
       card('Total tax', compactINR(k.tax), 'TCS ₹' + money(k.tcs), '#f59e0b', '₹' + money(k.tax)) +
       card('Invoice value', compactINR(k.amount), Math.abs(k.amount) >= 1e5 ? '₹' + money(k.amount) : 'including GST', '#ec4899', '₹' + money(k.amount));
@@ -358,7 +358,7 @@
     const filt = '<div class="filterline"><b>Seller GSTIN</b><span>' + esc(a.gstin) + '</span></div>';
     if (state.tab === 0) {
       const pv = state.preview;
-      note.textContent = 'Showing the first ' + int(pv.rows.length) + ' of ' + int(pv.total) + ' rows. Rates are ×100 (0.05 → 5). Net Quantity = Shipment + / Refund − / Cancel 0. The download contains every row.';
+      note.textContent = 'Showing the first ' + int(pv.rows.length) + ' of ' + int(pv.total) + ' rows. Rates are ×100 (0.05 → 5). Quantity is net: Shipment +, Refund −, Cancel 0. The download contains every row.';
       const body = pv.rows.map((r, i) => '<tr' + (i & 1 ? ' class="band"' : '') + '>' + r.map((v, c) => {
         const k = pv.kinds[c];
         if (k === 'text' || k === 'hsn') return '<td>' + esc(v) + '</td>';
@@ -371,15 +371,15 @@
       wrap.innerHTML = table(pv.headers, body);
     } else if (name === 'B2C Sales' || name === 'HSN Summary') {
       const pv = name === 'B2C Sales' ? a.state : a.hsn;
-      note.textContent = (name === 'B2C Sales' ? 'Grouped by Ship To State and tax rates.' : 'Grouped by HSN / SAC and tax rates.') + ' In Excel these are live formulas: pick a GSTIN in cell B1 and every number updates.';
+      note.textContent = (name === 'B2C Sales' ? 'Grouped by Ship To State and tax rates.' : 'Grouped by HSN / SAC and tax rates.') + ' In Excel this sheet is a real PivotTable built on the Raw Data – use the Seller GSTIN filter in cell B1.';
       if (!pv) { wrap.innerHTML = filt + '<div class="empty">The “HSN / SAC” column was not mapped, so the HSN Summary sheet will contain a note instead.</div>'; return; }
-      const rl = { cgstRate: 'CGST Rate (%)', sgstRate: 'SGST Rate (%)', utgstRate: 'UTGST Rate (%)', igstRate: 'IGST Rate (%)' };
-      const heads = [name === 'B2C Sales' ? 'Ship To State' : 'HSN / SAC'].concat(pv.rateFields.map((f) => rl[f]), ['Net Quantity', 'Tax Exclusive Gross', 'Total Tax Amount']);
+      const rl = { cgstRate: 'CGST Rate', sgstRate: 'SGST Rate', utgstRate: 'UTGST Rate', igstRate: 'IGST Rate' };
+      const heads = [name === 'B2C Sales' ? 'Ship To State' : 'HSN / SAC'].concat(pv.rateFields.map((f) => rl[f]), ['Sum of Quantity', 'Sum of Tax Exclusive Gross', 'Sum of Total Tax Amount']);
       let band = 0, prev = null;
       const body = pv.rows.map((r) => {
         const key = r.label == null ? '\u0000' : String(r.label).toUpperCase();
         if (prev !== null && key !== prev) band ^= 1; prev = key;
-        return '<tr' + (band ? ' class="band"' : '') + '><td class="l">' + esc(r.label == null ? '(blank)' : r.label) + '</td>' + r.rates.map((v) => '<td class="c">' + rate(v) + '</td>').join('') + '<td class="n">' + int(r.qty) + '</td><td class="n">' + money(r.gross) + '</td><td class="n">' + money(r.tax) + '</td></tr>';
+        return '<tr' + (band ? ' class="band"' : '') + '><td class="l">' + esc(r.label == null ? '(blank)' : r.label) + '</td>' + r.rates.map((v) => '<td class="c">' + (v == null ? '(blank)' : rate(v)) + '</td>').join('') + '<td class="n">' + int(r.qty) + '</td><td class="n">' + money(r.gross) + '</td><td class="n">' + money(r.tax) + '</td></tr>';
       }).join('');
       const foot = '<tr class="total"><td>Grand Total</td>' + pv.rateFields.map(() => '<td></td>').join('') + '<td class="n">' + int(pv.total.qty) + '</td><td class="n">' + money(pv.total.gross) + '</td><td class="n">' + money(pv.total.tax) + '</td></tr>';
       wrap.innerHTML = filt + table(heads, body, foot);
@@ -397,22 +397,24 @@
       const pad = inv ? 7 : 8;
       const foot = '<tr class="total"><td>Total</td>' + '<td></td>'.repeat(pad) + '<td class="n">' + money(tot.taxable) + '</td><td class="n">' + money(tot.igst) + '</td><td class="n">' + money(tot.cgst) + '</td><td class="n">' + money(tot.sgst) + '</td></tr>';
       wrap.innerHTML = table(heads, body, foot);
-    } else { // Doc Summary
+    } else { // Doc Summary – original layout
       const d = a.doc;
-      note.textContent = 'One row per invoice. Document series summary as required for GSTR-1 Table 13.' + (d.rowCount > d.rows.length ? ' Showing ' + int(d.rows.length) + ' of ' + int(d.rowCount) + ' invoices.' : '');
+      note.textContent = 'Invoice Number × Transaction Type (a PivotTable in Excel, with the Seller GSTIN filter) and the invoice series summary.' + (d.pairCount > d.pairs.length ? ' Showing ' + int(d.pairs.length) + ' of ' + int(d.pairCount) + ' lines.' : '');
       const box = d.boxes['(All)'] || [];
-      const grid = ['Nature of Document', 'Sr. No. From', 'Sr. No. To', 'Total Number', 'Cancelled', 'Net Issued'].map((h) => '<div class="h">' + h + '</div>').join('') +
-        box.map((s) => {
-          const many = box.filter((x) => x.nature === s.nature).length > 1;
-          return '<div class="lft">' + esc(s.nature + (many ? ' (' + s.series + ')' : '')) + '</div><div>' + esc(s.min) + '</div><div>' + esc(s.max) + '</div><div>' + int(s.total) + '</div><div>' + int(s.cancelled) + '</div><div class="hi">' + int(s.final) + '</div>';
-        }).join('');
-      const notes = '<p class="docnote">Cancelled = numbers in the series that were fully cancelled, plus any numbers missing from the series.</p>' +
-        (d.hasCn ? '' : '<p class="docnote">No “Credit Note No” column was found, so credit notes are not listed.</p>') +
-        (d.blankCancel ? '<p class="docnote">Orders cancelled before an invoice number was issued (not part of the series): ' + int(d.blankCancel) + '</p>' : '');
-      const statusCls = { Cancelled: 'st-c', Refunded: 'st-r', Issued: 'st-i' };
-      const body = d.rows.map((r, i) => '<tr' + (i & 1 ? ' class="band"' : '') + '><td class="l">' + esc(r.inv) + '</td><td class="c">' + dateText(r.date) + '</td><td>' + esc(d.hasTxn ? r.type : '') + '</td><td><span class="status ' + (statusCls[r.status] || '') + '">' + esc(r.status) + '</span></td><td>' + esc(r.cn) + '</td><td>' + esc(r.gstin) + '</td></tr>').join('');
-      const foot = d.rowCount === d.rows.length ? '<tr class="total"><td>Total invoices</td><td class="n">' + int(d.rowCount) + '</td><td></td><td></td><td></td><td></td></tr>' : '';
-      wrap.innerHTML = filt + '<div class="docwrap"><div class="docbox"><div class="docbox__grid">' + grid + '</div>' + notes + '</div><div>' + table(['Invoice Number', 'Invoice Date', 'Transaction Type', 'Status', 'Credit Note No', 'Seller GSTIN'], body, foot) + '</div></div>';
+      const multi = box.length > 1;
+      const hdr = (multi ? ['Series'] : []).concat(['Minimum Invoice Number', 'Maximum Invoice Number', 'Total Number of invoice', 'Cancelled', 'Final Invoice Number']);
+      let grid = hdr.map((h) => '<div class="h">' + h + '</div>').join('');
+      box.forEach((s) => { grid += (multi ? '<div>' + esc(s.series) + '</div>' : '') + '<div>' + esc(s.min) + '</div><div>' + esc(s.max) + '</div><div>' + int(s.total) + '</div><div>' + int(s.cancelled) + '</div><div class="hi">' + int(s.final) + '</div>'; });
+      const notes = '<p class="docnote">Cancelled = invoice numbers in the series that were fully cancelled, plus any missing numbers.</p>' +
+        (d.blankCancel ? '<p class="docnote">Cancelled orders without an invoice number (not part of the series): ' + int(d.blankCancel) + '</p>' : '');
+      let band = 0, prev = null;
+      const body = d.pairs.map((p) => {
+        const key = p.inv == null ? '\u0000' : p.inv.toUpperCase();
+        if (prev !== null && key !== prev) band ^= 1; prev = key;
+        return '<tr' + (band ? ' class="band"' : '') + '><td class="l">' + esc(p.inv == null ? '(blank)' : p.inv) + '</td>' + (d.hasTxn ? '<td>' + esc(p.type == null ? '(blank)' : p.type) + '</td>' : '') + '</tr>';
+      }).join('');
+      const foot = d.pairCount === d.pairs.length ? '<tr class="total"><td>Grand Total</td>' + (d.hasTxn ? '<td></td>' : '') + '</tr>' : '';
+      wrap.innerHTML = filt + '<div class="docwrap"><div>' + table(['Invoice Number'].concat(d.hasTxn ? ['Transaction Type'] : []), body, foot) + '</div><div class="docbox"><div class="docbox__grid" style="grid-template-columns:repeat(' + hdr.length + ',minmax(0,1fr))">' + grid + '</div>' + notes + '</div></div>';
     }
   }
 

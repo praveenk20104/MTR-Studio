@@ -12,10 +12,10 @@
 
     function slimAnalysis(an) {
       const d = an.doc;
-      const doc = d ? { rows: d.rows.slice(0, 400), rowCount: d.rows.length, blankCancel: d.blankCancel, boxes: d.boxes, choices: d.choices, hasTxn: d.hasTxn, hasCn: d.hasCn, noteCount: d.noteCount } : null;
+      const doc = { pairs: d.pairs.slice(0, 400), pairCount: d.pairs.length, blankCancel: d.blankCancel, boxes: d.boxes, choices: d.choices, hasTxn: d.hasTxn };
       const b = an.b2b;
       const b2b = b ? { invoices: b.invoices.slice(0, 300), invCount: b.invoices.length, invTotal: b.invTotal, notes: b.notes.slice(0, 300), noteCount: b.notes.length, noteTotal: b.noteTotal } : null;
-      return { gstin: an.gstin, profileKey: an.profileKey, kpis: an.kpis, state: an.state, hsn: an.hsn, doc, b2b, choices: an.choices };
+      return { gstin: an.gstin, profileKey: an.profileKey, kpis: an.kpis, state: an.state, hsn: an.hsn, doc, b2b };
     }
 
     async function build(an) {
