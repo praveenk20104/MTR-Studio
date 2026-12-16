@@ -9,34 +9,30 @@
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const SHEET_COLORS = ['#1F3864', '#2F75B5', '#548235', '#BF8F00'];
-  const state = { mode: 'B2C', file: null, det: null, mapping: {}, analysis: null, gstins: [], preview: null, info: null, blob: null, built: false, tab: 0, busy: false, ms: null, buildMs: 0, autoRun: false };
+  const SHEET_COLORS = {
+    'B2C Sales Raw Data': '#1F3864', 'B2B Sales Raw Data': '#1F3864', 'B2C Sales': '#2F75B5', 'B2B Sales': '#2F75B5',
+    'B2B Credit Notes': '#C0504D', 'HSN Summary': '#548235', 'Doc Summary': '#BF8F00'
+  };
+  const state = { mode: 'B2C', file: null, det: null, mapping: {}, analysis: null, gstins: [], preview: null, info: null, blob: null, built: false, tab: 0, busy: false, ms: null, colsOpen: null };
 
   /* ------------------------------------------------------------ runner */
   const Runner = (() => {
     let worker = null, local = null, useLocal = false, gotMessage = false;
     const listeners = [];
     const emit = (m) => { gotMessage = true; listeners.forEach((fn) => fn(m)); };
-    function startWorker() {
-      try {
-        worker = new Worker('assets/js/worker.js');
-        worker.onmessage = (e) => emit(e.data);
-        worker.onerror = (e) => {
-          e.preventDefault && e.preventDefault();
-          if (!gotMessage) { useLocal = true; worker && worker.terminate(); worker = null; listeners.forEach((fn) => fn({ type: 'fallback' })); }
-          else emit({ type: 'error', message: 'The background processor stopped unexpectedly. Please try again.' });
-        };
-      } catch (err) { useLocal = true; }
-    }
+    try {
+      worker = new Worker('assets/js/worker.js');
+      worker.onmessage = (e) => emit(e.data);
+      worker.onerror = (e) => {
+        if (e && e.preventDefault) e.preventDefault();
+        if (!gotMessage) { useLocal = true; if (worker) worker.terminate(); worker = null; listeners.forEach((fn) => fn({ type: 'fallback' })); }
+        else emit({ type: 'error', message: 'The background processor stopped unexpectedly. Please try again.' });
+      };
+    } catch (err) { useLocal = true; }
     function getLocal() { if (!local) local = window.createMTRHost((m) => setTimeout(() => emit(m), 0)); return local; }
-    startWorker();
     return {
       on(fn) { listeners.push(fn); },
-      send(msg, transfer) {
-        if (!useLocal && worker) worker.postMessage(msg, transfer || []);
-        else getLocal()(msg);
-      },
-      get local() { return useLocal; }
+      send(msg, transfer) { if (!useLocal && worker) worker.postMessage(msg, transfer || []); else getLocal()(msg); }
     };
   })();
 
@@ -55,12 +51,12 @@
   };
   const secs = (ms) => (ms < 1000 ? (ms / 1000).toFixed(2) : (ms / 1000).toFixed(1)) + ' s';
   const bytes = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
-  function serialToText(v) {
+  function dateText(v) { // Excel serial -> dd-mm-yyyy (date only)
     if (typeof v === 'string') return v;
     if (v == null || Number.isNaN(v)) return '';
-    const d = new Date(Math.round((v - 25569) * 86400000));
+    const d = new Date(Math.round((Math.floor(v) - 25569) * 86400000));
     const p = (x) => String(x).padStart(2, '0');
-    return p(d.getUTCDate()) + '-' + p(d.getUTCMonth() + 1) + '-' + d.getUTCFullYear() + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+    return p(d.getUTCDate()) + '-' + p(d.getUTCMonth() + 1) + '-' + d.getUTCFullYear();
   }
 
   /* ------------------------------------------------------------ toast */
@@ -71,15 +67,21 @@
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), err ? 5200 : 3200);
   }
 
-  /* ------------------------------------------------------------ nav + reveal */
+  /* ------------------------------------------------------------ nav, reveal, creator */
   const nav = $('#nav');
   const onScroll = () => nav.classList.toggle('is-scrolled', window.scrollY > 20);
   window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
   $('#year').textContent = new Date().getFullYear();
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12 });
-    $$('.feature, .step, .creator, .section__head').forEach((el) => { el.classList.add('reveal'); io.observe(el); });
+    $$('.feature, .step, .profile, .services, .svc, .collab, .section__head').forEach((el) => { el.classList.add('reveal'); io.observe(el); });
   }
+  $$('[data-copy]').forEach((b) => b.addEventListener('click', () => {
+    const text = b.dataset.copy;
+    const done = () => { const o = b.innerHTML; b.classList.add('is-copied'); b.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg>Copied'; setTimeout(() => { b.classList.remove('is-copied'); b.innerHTML = o; }, 1600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => toast('Email: ' + text));
+    else toast('Email: ' + text);
+  }));
 
   /* ------------------------------------------------------------ mode */
   function setMode(m, silent) {
@@ -89,8 +91,9 @@
     $('#modeChip').textContent = m + ' Sales';
     if (state.det) {
       checkTypeWarning();
+      state.colsOpen = null;
       renderCheck();
-      if (!silent && state.analysis && validMapping()) run();
+      if (!silent && state.analysis) { state.tab = 0; if (validMapping()) run(); else { $('#results').hidden = true; setStep(2); } }
     }
   }
   $$('.seg__btn').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -103,7 +106,6 @@
   drop.addEventListener('drop', (e) => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) handleFile(f); });
   input.addEventListener('change', () => { const f = input.files[0]; if (f) handleFile(f); input.value = ''; });
   $('#changeFile').addEventListener('click', () => { document.getElementById('converter').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => input.click(), 350); });
-  // dropping anywhere on the page also works
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => { e.preventDefault(); if (e.target.closest && e.target.closest('#drop')) return; const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) handleFile(f); });
 
@@ -113,7 +115,7 @@
     if (/\.xls$/i.test(name)) { toast('Old .xls format: open it in Excel and "Save As" .xlsx, then upload again.', true); return; }
     if (!/\.(xlsx|xlsm|csv)$/i.test(name)) { toast('Please upload an Excel file (.xlsx, .xlsm) or a .csv MTR report.', true); return; }
     if (f.size === 0) { toast('This file is empty.', true); return; }
-    state.file = f; state.det = null; state.analysis = null; state.blob = null; state.built = false; state.tab = 0;
+    state.file = f; state.det = null; state.analysis = null; state.blob = null; state.built = false; state.tab = 0; state.colsOpen = null;
     $('#workspace').hidden = false;
     $('#fileName').textContent = name;
     $('#fileMeta').textContent = bytes(f.size) + ' · reading…';
@@ -143,40 +145,42 @@
 
   function onDetected(m) {
     state.busy = false;
-    state.det = m.det; state.colsOpen = null;
+    state.det = m.det;
     state.mapping = Object.assign({}, m.det.mapping);
     $('#fileMeta').textContent = bytes(state.file.size) + ' · sheet “' + m.det.sheetName + '” · header on row ' + (m.det.headerRow + 1) + ' · ' + m.det.headers.length + ' columns';
     hideProgress();
     checkTypeWarning();
     renderCheck();
     $('#checkPanel').hidden = false;
-    if (validMapping()) { run(); } else { setStep(2); toast('Some mandatory columns are missing – see the column check.', true); }
+    if (validMapping()) run();
+    else { setStep(2); toast('Some mandatory columns are missing – see the column check.', true); }
   }
 
   function checkTypeWarning() {
     const w = $('#typeWarn');
-    if (!state.det) { w.hidden = true; return; }
+    if (!state.det || w.classList.contains('alert--error')) return;
     const looksB2B = state.det.fileLooksB2B;
     if (looksB2B && state.mode === 'B2C') {
-      w.innerHTML = '<span>This file has buyer GSTIN columns, so it looks like a <b>B2B</b> report.</span><button class="btn btn--soft" type="button" data-switch="B2B">Switch to B2B</button>';
+      w.innerHTML = '<span>This file has a buyer GSTIN column, so it looks like a <b>B2B</b> report.</span><button class="btn btn--soft" type="button" data-switch="B2B">Switch to B2B</button>';
+      w.hidden = false;
+    } else if (!looksB2B && state.mode === 'B2B') {
+      w.innerHTML = '<span>No “Customer Bill To Gstid” column was found, so this looks like a <b>B2C</b> report.</span><button class="btn btn--soft" type="button" data-switch="B2C">Switch to B2C</button>';
       w.hidden = false;
     } else w.hidden = true;
     const b = w.querySelector('[data-switch]'); if (b) b.onclick = () => setMode(b.dataset.switch);
   }
 
   /* ------------------------------------------------------------ column check */
-  function validMapping() {
-    const p = E.PROFILES[state.mode];
-    return p.mandatory.every((f) => state.mapping[f] != null);
-  }
+  function validMapping() { return E.PROFILES[state.mode].mandatory.every((f) => state.mapping[f] != null); }
+  function colLetter(i) { let s = ''; i += 1; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; }
   function renderCheck() {
     const p = E.PROFILES[state.mode], F = E.FIELDS, headers = state.det.headers;
     const optHtml = (sel) => '<option value="">— Not in file —</option>' + headers.map((h) => '<option value="' + h.index + '"' + (sel === h.index ? ' selected' : '') + '>' + esc(h.name) + '  ·  col ' + colLetter(h.index) + '</option>').join('');
     const group = (title, sub, fields, kind) => {
       const items = fields.map((f) => {
         const mapped = state.mapping[f] != null;
-        const cls = mapped ? 'ok' : (kind === 'mandatory' || kind === 'summary') ? 'miss' : 'opt';
-        const tag = mapped ? 'Found' : kind === 'mandatory' ? 'Missing' : kind === 'summary' ? 'Missing' : 'Optional';
+        const cls = mapped ? 'ok' : kind === 'optional' ? 'opt' : 'miss';
+        const tag = mapped ? 'Found' : kind === 'optional' ? 'Optional' : 'Missing';
         const icon = mapped ? '<svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg>' : (cls === 'miss' ? '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>');
         return '<div class="colitem ' + cls + '"><div class="colitem__top"><span class="st">' + icon + '</span>' + esc(F[f].label) + '<span class="tag">' + tag + '</span></div><div class="select"><select data-field="' + f + '" aria-label="Column for ' + esc(F[f].label) + '">' + optHtml(state.mapping[f]) + '</select></div></div>';
       }).join('');
@@ -186,17 +190,16 @@
     const missing = p.mandatory.filter((f) => state.mapping[f] == null).map((f) => F[f].label);
     const sumMissing = p.summary.filter((f) => state.mapping[f] == null).map((f) => F[f].label);
     $('#colGroups').innerHTML =
-      group('Mandatory columns', found + ' of ' + p.mandatory.length + ' found', p.mandatory, 'mandatory') +
-      group('Needed for summaries', 'HSN Summary & Doc Summary', p.summary, 'summary') +
+      group('Mandatory columns · ' + state.mode, found + ' of ' + p.mandatory.length + ' found', p.mandatory, 'mandatory') +
+      group('Needed for summaries', 'net quantity, HSN Summary & Doc Summary', p.summary, 'summary') +
       group('Optional', 'used when present', p.optional, 'optional');
     const pill = $('#checkPill');
     if (missing.length) { pill.className = 'pill pill--bad'; pill.textContent = missing.length + ' missing'; }
     else { pill.className = 'pill pill--ok'; pill.textContent = 'All ' + p.mandatory.length + ' mandatory columns found'; }
     const hint = $('#checkHint');
     if (missing.length) hint.innerHTML = '<b style="color:var(--rose)">Missing:</b> ' + missing.map(esc).join(', ') + '. Pick the matching column from your file in the boxes above.';
-    else if (sumMissing.length) hint.textContent = 'Ready. ' + sumMissing.join(' & ') + ' not found — the related summary sheet will show a note.';
+    else if (sumMissing.length) hint.textContent = 'Ready. ' + sumMissing.join(' & ') + ' not found – the related summary will show a note.';
     else hint.textContent = state.mapping.totalTaxAmount == null ? 'Ready. "Total Tax Amount" not found – it will be calculated as Invoice Amount − Tax Exclusive Gross.' : 'Everything looks good.';
-    // collapse the panel once everything is mapped (user can expand it)
     const panel = $('#checkPanel'), tg = $('#toggleCols');
     if (missing.length) state.colsOpen = true;
     else if (state.colsOpen == null) state.colsOpen = false;
@@ -205,14 +208,13 @@
     tg.textContent = state.colsOpen ? 'Hide columns' : 'Review / change columns';
     const btn = $('#runBtn');
     btn.disabled = !!missing.length || state.busy;
-    btn.lastChild.textContent = state.analysis ? ' Regenerate report' : ' Generate report';
+    $('#runLabel').textContent = state.analysis ? 'Regenerate report' : 'Generate report';
     $$('#colGroups select').forEach((s) => s.addEventListener('change', () => {
       const v = s.value === '' ? null : +s.value;
       if (v == null) delete state.mapping[s.dataset.field]; else state.mapping[s.dataset.field] = v;
       renderCheck();
     }));
   }
-  function colLetter(i) { let s = ''; i += 1; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; }
   $('#toggleCols').addEventListener('click', () => { state.colsOpen = !state.colsOpen; renderCheck(); });
   $('#runBtn').addEventListener('click', () => { if (validMapping()) run(); });
 
@@ -241,7 +243,7 @@
   function onProgress(m) {
     if (m.stage === 'read') { $('#progressTitle').textContent = 'Reading rows…'; setPct(m.p * 0.7); }
     else if (m.stage === 'build') {
-      if (!$('#results').hidden) { $('#dlLabel').textContent = 'Building Excel… ' + Math.round(m.p * 100) + '%'; }
+      if (!$('#results').hidden) $('#dlLabel').textContent = 'Building Excel… ' + Math.round(m.p * 100) + '%';
       $('#progressTitle').textContent = 'Building your Excel workbook…'; setPct(0.7 + m.p * 0.3);
     }
   }
@@ -253,13 +255,16 @@
     w.className = 'alert alert--error'; w.hidden = false;
     w.innerHTML = '<span><b>Could not process this file.</b> ' + esc(msg) + '</span>';
     toast(msg, true);
-    if (state.det) { $('#runBtn').disabled = !validMapping(); }
+    if (state.det) $('#runBtn').disabled = !validMapping();
+    if (state.analysis) { $('#dlBtn').disabled = !state.blob; $('#dlLabel').textContent = state.blob ? 'Download Excel' : 'Not available'; }
   }
   function clearError() { const w = $('#typeWarn'); if (w.classList.contains('alert--error')) { w.className = 'alert alert--warn'; w.hidden = true; } }
 
   /* ------------------------------------------------------------ results */
+  function sheetNames() { return E.PROFILES[state.analysis ? state.analysis.profileKey : state.mode].sheetNames; }
   function onAnalyzed(m) {
     state.analysis = m.analysis; state.gstins = m.gstins; state.preview = m.preview; state.info = m.info; state.ms = m.ms;
+    if (state.tab >= sheetNames().length) state.tab = 0;
     $('#results').hidden = false;
     $('#dlBtn').disabled = true; $('#dlLabel').textContent = 'Building Excel…';
     renderGstin(); renderKpis(); renderBars(); renderSheets(); renderTabs(); renderTab();
@@ -267,17 +272,16 @@
     if (!m.filtered) setTimeout(() => $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
   }
   function onBuilt(m) {
-    state.busy = false; state.built = true; state.blob = m.blob; state.buildMs = m.ms;
+    state.busy = false; state.built = true; state.blob = m.blob;
     hideProgress();
     setStep(4);
-    const btn = $('#dlBtn');
-    btn.disabled = false;
+    $('#dlBtn').disabled = false;
     $('#dlLabel').textContent = 'Download Excel · ' + bytes(m.size);
     $('#dlName').textContent = outName();
     $('#runBtn').disabled = !validMapping();
     const total = (state.ms.read || 0) + (state.ms.analyze || 0) + m.ms;
-    const rows = state.analysis.kpis.rows;
-    $('#timing').innerHTML = '<b>' + int(rows) + '</b> rows' + (state.analysis.gstin !== '(All)' ? ' for GSTIN ' + esc(state.analysis.gstin) : '') + ' from sheet “' + esc(state.info.sheetName) + '” processed in <b>' + secs(total) + '</b>' +
+    const a = state.analysis;
+    $('#timing').innerHTML = '<b>' + int(a.kpis.rows) + '</b> rows' + (a.gstin !== '(All)' ? ' for GSTIN <b>' + esc(a.gstin) + '</b>' : '') + ' from sheet “' + esc(state.info.sheetName) + '” processed in <b>' + secs(total) + '</b>' +
       (state.info.skipped ? ' · ' + state.info.skipped + ' blank/summary row' + (state.info.skipped > 1 ? 's' : '') + ' ignored' : '') +
       (state.info.rateFactor === 1 ? ' · rates were already in %' : '');
     toast('Your Excel report is ready to download.');
@@ -297,15 +301,17 @@
     $$('#stepper li')[3].classList.add('is-done');
   });
 
+  /* GSTIN filter – always usable: (All) plus every GSTIN found in the file */
   function renderGstin() {
-    const sel = $('#gstinSel');
-    const cur = state.analysis.gstin;
-    sel.innerHTML = '<option value="(All)">(All) · ' + (state.gstins.length || 1) + ' GSTIN' + (state.gstins.length === 1 ? '' : 's') + '</option>' + state.gstins.map((g) => '<option' + (g === cur ? ' selected' : '') + '>' + esc(g) + '</option>').join('');
-    sel.disabled = state.gstins.length < 2;
-    sel.closest('.filter').title = state.gstins.length < 2 ? 'Only one Seller GSTIN in this file' : '';
+    const sel = $('#gstinSel'), cur = state.analysis.gstin;
+    const n = state.gstins.length;
+    sel.innerHTML = '<option value="(All)"' + (cur === '(All)' ? ' selected' : '') + '>(All) · ' + n + ' GSTIN' + (n === 1 ? '' : 's') + '</option>' +
+      state.gstins.map((g) => '<option value="' + esc(g) + '"' + (g === cur ? ' selected' : '') + '>' + esc(g) + '</option>').join('');
+    sel.disabled = false;
+    $('#gstinHint').textContent = n ? 'The downloaded Excel also has a working GSTIN dropdown on every summary sheet.' : 'No “Seller Gstin” column in this file.';
   }
   $('#gstinSel').addEventListener('change', (e) => {
-    if (state.busy) return;
+    if (state.busy) { e.target.value = state.analysis.gstin; toast('Please wait – still building the current report.'); return; }
     state.busy = true; state.built = false; state.blob = null;
     $('#dlBtn').disabled = true; $('#dlLabel').textContent = 'Building Excel…';
     Runner.send({ type: 'filter', gstin: e.target.value });
@@ -317,7 +323,7 @@
     $('#kpis').innerHTML =
       card('Rows', int(k.rows), state.info.skipped ? state.info.skipped + ' ignored' : 'all valid', '#6366f1') +
       card('Invoices', int(k.invoices), k.states + ' ship-to states', '#8b5cf6') +
-      card('Quantity', int(k.qty), 'units', '#06b6d4') +
+      card('Net quantity', int(k.qty), 'shipped − refunded', '#06b6d4') +
       card('Taxable value', compactINR(k.gross), Math.abs(k.gross) >= 1e5 ? '₹' + money(k.gross) : 'excluding GST', '#10b981', '₹' + money(k.gross)) +
       card('Total tax', compactINR(k.tax), 'TCS ₹' + money(k.tcs), '#f59e0b', '₹' + money(k.tax)) +
       card('Invoice value', compactINR(k.amount), Math.abs(k.amount) >= 1e5 ? '₹' + money(k.amount) : 'including GST', '#ec4899', '₹' + money(k.amount));
@@ -326,68 +332,81 @@
     const by = new Map();
     state.analysis.state.rows.forEach((r) => { const k = r.label == null ? '(blank)' : r.label; by.set(k, (by.get(k) || 0) + r.gross); });
     const arr = Array.from(by.entries()).sort((a, b) => b[1] - a[1]);
-    const top = arr.slice(0, 8), max = top.length ? Math.max(top[0][1], 1) : 1;
+    const top = arr.slice(0, 8), max = top.length ? Math.max(Math.abs(top[0][1]), 1) : 1;
     $('#chartNote').textContent = arr.length + ' state' + (arr.length === 1 ? '' : 's');
-    $('#stateBars').innerHTML = top.length ? top.map(([s, v]) => '<div class="barrow"><b title="' + esc(s) + '">' + esc(s) + '</b><div class="track"><i class="fill" style="width:' + Math.max(2, (v / max) * 100).toFixed(1) + '%"></i></div><span>' + compactINR(v) + '</span></div>').join('') : '<p class="muted">No data</p>';
+    $('#stateBars').innerHTML = top.length ? top.map(([s, v]) => '<div class="barrow"><b title="' + esc(s) + '">' + esc(s) + '</b><div class="track"><i class="fill" style="width:' + Math.max(2, (Math.abs(v) / max) * 100).toFixed(1) + '%"></i></div><span>' + compactINR(v) + '</span></div>').join('') : '<p class="muted">No data</p>';
   }
   function renderSheets() {
-    const names = E.PROFILES[state.mode].sheetNames;
-    $('#sheetList').innerHTML = names.map((n, i) => '<li><i style="background:' + SHEET_COLORS[i] + '"></i>' + esc(n) + '</li>').join('');
+    $('#sheetList').innerHTML = sheetNames().map((n) => '<li><i style="background:' + (SHEET_COLORS[n] || '#64748b') + '"></i>' + esc(n) + '</li>').join('');
   }
   function renderTabs() {
-    const names = E.PROFILES[state.mode].sheetNames;
-    $('#tabs').innerHTML = names.map((n, i) => '<button class="tab' + (i === state.tab ? ' is-active' : '') + '" role="tab" aria-selected="' + (i === state.tab) + '" data-i="' + i + '"><i style="background:' + SHEET_COLORS[i] + '"></i>' + esc(n) + '</button>').join('');
+    $('#tabs').innerHTML = sheetNames().map((n, i) => '<button class="tab' + (i === state.tab ? ' is-active' : '') + '" role="tab" aria-selected="' + (i === state.tab) + '" data-i="' + i + '"><i style="background:' + (SHEET_COLORS[n] || '#64748b') + '"></i>' + esc(n) + '</button>').join('');
     $$('#tabs .tab').forEach((b) => b.addEventListener('click', () => { state.tab = +b.dataset.i; renderTabs(); renderTab(); }));
   }
+
+  /* ------------------------------------------------------------ previews */
+  const table = (heads, body, foot) => '<table class="xl"><thead><tr>' + heads.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + body + (foot || '') + '</tbody></table>';
   function renderTab() {
     const a = state.analysis, wrap = $('#tableWrap'), note = $('#previewNote');
-    const filt = '<div class="filterline"><b>Seller Gstin</b><span>' + esc(a.gstin) + '</span></div>';
+    const name = sheetNames()[state.tab];
+    const filt = '<div class="filterline"><b>Seller GSTIN</b><span>' + esc(a.gstin) + '</span></div>';
     if (state.tab === 0) {
       const pv = state.preview;
-      note.textContent = 'Showing the first ' + int(pv.rows.length) + ' of ' + int(pv.total) + ' rows. Rates are shown ×100 (e.g. 0.05 → 5). The download contains every row.';
-      const head = '<tr>' + pv.headers.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr>';
+      note.textContent = 'Showing the first ' + int(pv.rows.length) + ' of ' + int(pv.total) + ' rows. Rates are ×100 (0.05 → 5). Net Quantity = Shipment + / Refund − / Cancel 0. The download contains every row.';
       const body = pv.rows.map((r, i) => '<tr' + (i & 1 ? ' class="band"' : '') + '>' + r.map((v, c) => {
         const k = pv.kinds[c];
-        if (k === 'text') return '<td>' + esc(v) + '</td>';
-        if (k === 'date') return '<td class="c">' + esc(serialToText(v)) + '</td>';
+        if (k === 'text' || k === 'hsn') return '<td>' + esc(v) + '</td>';
+        if (k === 'date') return '<td class="c">' + esc(dateText(v)) + '</td>';
         if (v == null) return '<td></td>';
-        if (k === 'int') return '<td class="n">' + (v % 1 ? money(v) : int(v)) + '</td>';
+        if (k === 'int') return '<td class="n' + (v < 0 ? ' neg' : '') + '">' + (v % 1 ? money(v) : int(v)) + '</td>';
         if (k === 'rate') return '<td class="c">' + rate(v) + '</td>';
-        return '<td class="n">' + money(v) + '</td>';
+        return '<td class="n' + (v < 0 ? ' neg' : '') + '">' + money(v) + '</td>';
       }).join('') + '</tr>').join('');
-      wrap.innerHTML = '<table class="xl"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
-    } else if (state.tab === 1 || state.tab === 2) {
-      const pv = state.tab === 1 ? a.state : a.hsn;
-      note.textContent = state.tab === 1 ? 'Grouped by Ship To State and tax rates, exactly like the Excel pivot.' : 'Grouped by HSN/SAC and tax rates.';
-      if (!pv) { wrap.innerHTML = filt + '<div class="empty">The “Hsn/sac” column was not mapped, so the HSN Summary sheet will contain a note instead.</div>'; return; }
-      const rl = { cgstRate: 'Cgst Rate', sgstRate: 'Sgst Rate', utgstRate: 'Utgst Rate', igstRate: 'Igst Rate' };
-      const heads = [state.tab === 1 ? 'Ship To State' : 'Hsn/sac'].concat(pv.rateFields.map((f) => rl[f]), ['Sum of Quantity', 'Sum of Tax Exclusive Gross', 'Sum of Total Tax Amount']);
+      wrap.innerHTML = table(pv.headers, body);
+    } else if (name === 'B2C Sales' || name === 'HSN Summary') {
+      const pv = name === 'B2C Sales' ? a.state : a.hsn;
+      note.textContent = (name === 'B2C Sales' ? 'Grouped by Ship To State and tax rates.' : 'Grouped by HSN / SAC and tax rates.') + ' In Excel these are live formulas: pick a GSTIN in cell B1 and every number updates.';
+      if (!pv) { wrap.innerHTML = filt + '<div class="empty">The “HSN / SAC” column was not mapped, so the HSN Summary sheet will contain a note instead.</div>'; return; }
+      const rl = { cgstRate: 'CGST Rate (%)', sgstRate: 'SGST Rate (%)', utgstRate: 'UTGST Rate (%)', igstRate: 'IGST Rate (%)' };
+      const heads = [name === 'B2C Sales' ? 'Ship To State' : 'HSN / SAC'].concat(pv.rateFields.map((f) => rl[f]), ['Net Quantity', 'Tax Exclusive Gross', 'Total Tax Amount']);
       let band = 0, prev = null;
       const body = pv.rows.map((r) => {
         const key = r.label == null ? '\u0000' : String(r.label).toUpperCase();
         if (prev !== null && key !== prev) band ^= 1; prev = key;
         return '<tr' + (band ? ' class="band"' : '') + '><td class="l">' + esc(r.label == null ? '(blank)' : r.label) + '</td>' + r.rates.map((v) => '<td class="c">' + rate(v) + '</td>').join('') + '<td class="n">' + int(r.qty) + '</td><td class="n">' + money(r.gross) + '</td><td class="n">' + money(r.tax) + '</td></tr>';
       }).join('');
-      const tot = '<tr class="total"><td>Grand Total</td>' + pv.rateFields.map(() => '<td></td>').join('') + '<td class="n">' + int(pv.total.qty) + '</td><td class="n">' + money(pv.total.gross) + '</td><td class="n">' + money(pv.total.tax) + '</td></tr>';
-      wrap.innerHTML = filt + '<table class="xl"><thead><tr>' + heads.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + body + tot + '</tbody></table>';
-    } else {
+      const foot = '<tr class="total"><td>Grand Total</td>' + pv.rateFields.map(() => '<td></td>').join('') + '<td class="n">' + int(pv.total.qty) + '</td><td class="n">' + money(pv.total.gross) + '</td><td class="n">' + money(pv.total.tax) + '</td></tr>';
+      wrap.innerHTML = filt + table(heads, body, foot);
+    } else if (name === 'B2B Sales' || name === 'B2B Credit Notes') {
+      const b = a.b2b, inv = name === 'B2B Sales';
+      const rows = inv ? b.invoices : b.notes, count = inv ? b.invCount : b.noteCount, tot = inv ? b.invTotal : b.noteTotal;
+      note.textContent = (inv ? 'GSTR-1 Table 4A: invoice- and rate-wise B2B supplies (shipments only).' : 'GSTR-1 Table 9B (CDNR): refunds as credit notes.') + (count > rows.length ? ' Showing ' + int(rows.length) + ' of ' + int(count) + ' lines.' : '') + ' Every column has a filter in Excel.';
+      if (!count) { wrap.innerHTML = '<div class="empty">' + (inv ? 'No B2B shipments in this report.' : 'No refunds / credit notes in this report.') + '</div>'; return; }
+      const heads = inv ? ['Seller GSTIN', 'Recipient GSTIN', 'Receiver Name', 'Invoice No', 'Invoice Date', 'Invoice Value', 'Place of Supply', 'Rate (%)', 'Taxable Value', 'IGST', 'CGST', 'SGST/UTGST']
+        : ['Seller GSTIN', 'Recipient GSTIN', 'Receiver Name', 'Note No', 'Note Date', 'Original Invoice', 'Place of Supply', 'Note Value', 'Rate (%)', 'Taxable Value', 'IGST', 'CGST', 'SGST/UTGST'];
+      const body = rows.map((r, i) => '<tr' + (i & 1 ? ' class="band"' : '') + '><td>' + esc(r.seller) + '</td><td class="l">' + esc(r.gstin) + '</td><td>' + esc(r.name) + '</td>' +
+        (inv ? '<td>' + esc(r.inv) + '</td><td class="c">' + dateText(r.date) + '</td><td class="n">' + money(r.value) + '</td><td>' + esc(r.pos) + '</td>'
+          : '<td>' + esc(r.note) + '</td><td class="c">' + dateText(r.noteDate) + '</td><td>' + esc(r.inv) + '</td><td>' + esc(r.pos) + '</td><td class="n">' + money(r.value) + '</td>') +
+        '<td class="c">' + rate(r.rate) + '</td><td class="n">' + money(r.taxable) + '</td><td class="n">' + money(r.igst) + '</td><td class="n">' + money(r.cgst) + '</td><td class="n">' + money(r.sgst) + '</td></tr>').join('');
+      const pad = inv ? 7 : 8;
+      const foot = '<tr class="total"><td>Total</td>' + '<td></td>'.repeat(pad) + '<td class="n">' + money(tot.taxable) + '</td><td class="n">' + money(tot.igst) + '</td><td class="n">' + money(tot.cgst) + '</td><td class="n">' + money(tot.sgst) + '</td></tr>';
+      wrap.innerHTML = table(heads, body, foot);
+    } else { // Doc Summary
       const d = a.doc;
-      if (!d) { wrap.innerHTML = filt + '<div class="empty">Invoice Number is needed for the Doc Summary.</div>'; note.textContent = ''; return; }
-      note.textContent = d.pairCount > d.pairs.length ? 'Showing the first ' + int(d.pairs.length) + ' of ' + int(d.pairCount) + ' invoice lines. The download contains all of them.' : 'Invoice numbers with their transaction types, plus the series summary used for GSTR-1 Table 13.';
-      const multi = d.series.length > 1;
-      const hdr = (multi ? ['Series'] : []).concat(['Minimum Invoice Number', 'Maximum Invoice Number', 'Total Number of invoice', 'Cancelled', 'Final Invoice Number']);
-      let grid = hdr.map((h) => '<div class="h">' + h + '</div>').join('');
-      d.series.forEach((s) => {
-        grid += (multi ? '<div>' + esc(s.series) + '</div>' : '') + '<div>' + esc(s.min) + '</div><div>' + esc(s.max) + '</div><div>' + int(s.total) + '</div><div>' + int(s.cancelled) + '</div><div class="hi">' + int(s.final) + '</div>';
-      });
-      const notes = '<p class="docnote">Cancelled = invoice numbers in the series that were fully cancelled, plus any missing numbers.</p>' + (d.blankCancel ? '<p class="docnote">Cancelled orders without an invoice number (not part of the series): ' + int(d.blankCancel) + '</p>' : '');
-      let band = 0, prev = null;
-      const rows = d.pairs.map((p) => {
-        const key = p.inv == null ? '\u0000' : p.inv.toUpperCase();
-        if (prev !== null && key !== prev) band ^= 1; prev = key;
-        return '<tr' + (band ? ' class="band"' : '') + '><td class="l">' + esc(p.inv == null ? '(blank)' : p.inv) + '</td><td>' + esc(a.hasTxnType ? (p.type == null ? '(blank)' : p.type) : '') + '</td></tr>';
-      }).join('');
-      wrap.innerHTML = filt + '<div class="docwrap"><div><table class="xl"><thead><tr><th>Invoice Number</th><th>Transaction Type</th></tr></thead><tbody>' + rows + (d.pairCount === d.pairs.length ? '<tr class="total"><td>Grand Total</td><td></td></tr>' : '') + '</tbody></table></div><div class="docbox"><div class="docbox__grid' + (multi ? ' multi' : '') + '">' + grid + '</div>' + notes + '</div></div>';
+      note.textContent = 'One row per invoice. Document series summary as required for GSTR-1 Table 13.' + (d.rowCount > d.rows.length ? ' Showing ' + int(d.rows.length) + ' of ' + int(d.rowCount) + ' invoices.' : '');
+      const box = d.boxes['(All)'] || [];
+      const grid = ['Nature of Document', 'Sr. No. From', 'Sr. No. To', 'Total Number', 'Cancelled', 'Net Issued'].map((h) => '<div class="h">' + h + '</div>').join('') +
+        box.map((s) => {
+          const many = box.filter((x) => x.nature === s.nature).length > 1;
+          return '<div class="lft">' + esc(s.nature + (many ? ' (' + s.series + ')' : '')) + '</div><div>' + esc(s.min) + '</div><div>' + esc(s.max) + '</div><div>' + int(s.total) + '</div><div>' + int(s.cancelled) + '</div><div class="hi">' + int(s.final) + '</div>';
+        }).join('');
+      const notes = '<p class="docnote">Cancelled = numbers in the series that were fully cancelled, plus any numbers missing from the series.</p>' +
+        (d.hasCn ? '' : '<p class="docnote">No “Credit Note No” column was found, so credit notes are not listed.</p>') +
+        (d.blankCancel ? '<p class="docnote">Orders cancelled before an invoice number was issued (not part of the series): ' + int(d.blankCancel) + '</p>' : '');
+      const statusCls = { Cancelled: 'st-c', Refunded: 'st-r', Issued: 'st-i' };
+      const body = d.rows.map((r, i) => '<tr' + (i & 1 ? ' class="band"' : '') + '><td class="l">' + esc(r.inv) + '</td><td class="c">' + dateText(r.date) + '</td><td>' + esc(d.hasTxn ? r.type : '') + '</td><td><span class="status ' + (statusCls[r.status] || '') + '">' + esc(r.status) + '</span></td><td>' + esc(r.cn) + '</td><td>' + esc(r.gstin) + '</td></tr>').join('');
+      const foot = d.rowCount === d.rows.length ? '<tr class="total"><td>Total invoices</td><td class="n">' + int(d.rowCount) + '</td><td></td><td></td><td></td><td></td></tr>' : '';
+      wrap.innerHTML = filt + '<div class="docwrap"><div class="docbox"><div class="docbox__grid">' + grid + '</div>' + notes + '</div><div>' + table(['Invoice Number', 'Invoice Date', 'Transaction Type', 'Status', 'Credit Note No', 'Seller GSTIN'], body, foot) + '</div></div>';
     }
   }
 

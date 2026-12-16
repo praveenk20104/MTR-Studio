@@ -11,14 +11,11 @@
     const t = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
     function slimAnalysis(an) {
-      const doc = an.doc ? {
-        series: an.doc.series,
-        blankCancel: an.doc.blankCancel,
-        invoiceCount: an.doc.invoiceCount,
-        pairCount: an.doc.pairs.length,
-        pairs: an.doc.pairs.slice(0, 400).map((p) => ({ inv: p.inv, type: p.type }))
-      } : null;
-      return { gstin: an.gstin, kpis: an.kpis, state: an.state, hsn: an.hsn, doc, hasTxnType: an.hasTxnType };
+      const d = an.doc;
+      const doc = d ? { rows: d.rows.slice(0, 400), rowCount: d.rows.length, blankCancel: d.blankCancel, boxes: d.boxes, choices: d.choices, hasTxn: d.hasTxn, hasCn: d.hasCn, noteCount: d.noteCount } : null;
+      const b = an.b2b;
+      const b2b = b ? { invoices: b.invoices.slice(0, 300), invCount: b.invoices.length, invTotal: b.invTotal, notes: b.notes.slice(0, 300), noteCount: b.notes.length, noteTotal: b.noteTotal } : null;
+      return { gstin: an.gstin, profileKey: an.profileKey, kpis: an.kpis, state: an.state, hsn: an.hsn, doc, b2b, choices: an.choices };
     }
 
     async function build(an) {

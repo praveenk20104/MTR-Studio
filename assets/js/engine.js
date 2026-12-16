@@ -19,28 +19,33 @@
    * Field definitions
    * ------------------------------------------------------------------ */
   // kind: text | date | int | num | rate
+  // label = clean display name used on the website and in the Excel headers
   const FIELDS = {
+    sellerGstin: { label: 'Seller GSTIN', kind: 'text', aliases: ['sellergstin', 'gstinofsupplier'] },
     invoiceNumber: { label: 'Invoice Number', kind: 'text', aliases: ['invoicenumber', 'invoiceno', 'invoicenum'] },
     invoiceDate: { label: 'Invoice Date', kind: 'date', aliases: ['invoicedate'] },
+    transactionType: { label: 'Transaction Type', kind: 'text', aliases: ['transactiontype'] },
     quantity: { label: 'Quantity', kind: 'int', aliases: ['quantity', 'qty'] },
-    sku: { label: 'Sku', kind: 'text', aliases: ['sku', 'sellersku', 'merchantsku'] },
+    sku: { label: 'SKU', kind: 'text', aliases: ['sku', 'sellersku', 'merchantsku'] },
+    hsn: { label: 'HSN / SAC', kind: 'text', aliases: ['hsnsac', 'hsn', 'hsncode', 'hsnsaccode'] },
     shipToState: { label: 'Ship To State', kind: 'text', aliases: ['shiptostate'] },
     invoiceAmount: { label: 'Invoice Amount', kind: 'num', aliases: ['invoiceamount'] },
     taxExclusiveGross: { label: 'Tax Exclusive Gross', kind: 'num', aliases: ['taxexclusivegross'] },
-    cgstRate: { label: 'Cgst Rate', kind: 'rate', aliases: ['cgstrate'] },
-    sgstRate: { label: 'Sgst Rate', kind: 'rate', aliases: ['sgstrate'] },
-    utgstRate: { label: 'Utgst Rate', kind: 'rate', aliases: ['utgstrate'] },
-    igstRate: { label: 'Igst Rate', kind: 'rate', aliases: ['igstrate'] },
-    tcsCgstAmount: { label: 'Tcs Cgst Amount', kind: 'num', aliases: ['tcscgstamount'] },
-    tcsSgstAmount: { label: 'Tcs Sgst Amount', kind: 'num', aliases: ['tcssgstamount'] },
-    tcsUtgstAmount: { label: 'Tcs Utgst Amount', kind: 'num', aliases: ['tcsutgstamount'] },
-    tcsIgstAmount: { label: 'Tcs Igst Amount', kind: 'num', aliases: ['tcsigstamount'] },
-    transactionType: { label: 'Transaction Type', kind: 'text', aliases: ['transactiontype'] },
-    hsn: { label: 'Hsn/sac', kind: 'text', aliases: ['hsnsac', 'hsn', 'hsncode', 'hsnsaccode'] },
     totalTaxAmount: { label: 'Total Tax Amount', kind: 'num', aliases: ['totaltaxamount'] },
-    sellerGstin: { label: 'Seller Gstin', kind: 'text', aliases: ['sellergstin'] },
-    customerGstin: { label: 'Customer Bill To Gstid', kind: 'text', aliases: ['customerbilltogstid', 'customerbilltogstin', 'buyergstin'] },
-    buyerName: { label: 'Buyer Name', kind: 'text', aliases: ['buyername', 'customername'] }
+    cgstRate: { label: 'CGST Rate', kind: 'rate', aliases: ['cgstrate'] },
+    sgstRate: { label: 'SGST Rate', kind: 'rate', aliases: ['sgstrate'] },
+    utgstRate: { label: 'UTGST Rate', kind: 'rate', aliases: ['utgstrate'] },
+    igstRate: { label: 'IGST Rate', kind: 'rate', aliases: ['igstrate'] },
+    tcsCgstAmount: { label: 'TCS CGST Amount', kind: 'num', aliases: ['tcscgstamount'] },
+    tcsSgstAmount: { label: 'TCS SGST Amount', kind: 'num', aliases: ['tcssgstamount'] },
+    tcsUtgstAmount: { label: 'TCS UTGST Amount', kind: 'num', aliases: ['tcsutgstamount'] },
+    tcsIgstAmount: { label: 'TCS IGST Amount', kind: 'num', aliases: ['tcsigstamount'] },
+    customerGstin: { label: 'Customer Bill To GSTIN', kind: 'text', aliases: ['customerbilltogstid', 'customerbilltogstin', 'buyergstin', 'recipientgstin'] },
+    buyerName: { label: 'Buyer Name', kind: 'text', aliases: ['buyername', 'customername', 'receivername'] },
+    customerShipGstin: { label: 'Customer Ship To GSTIN', kind: 'text', aliases: ['customershiptogstid', 'customershiptogstin'] },
+    billToState: { label: 'Bill To State', kind: 'text', aliases: ['billtostate'] },
+    creditNoteNo: { label: 'Credit Note No', kind: 'text', aliases: ['creditnoteno', 'creditnotenumber'] },
+    creditNoteDate: { label: 'Credit Note Date', kind: 'date', aliases: ['creditnotedate'] }
   };
 
   const MANDATORY = ['invoiceNumber', 'invoiceDate', 'quantity', 'sku', 'shipToState', 'invoiceAmount',
@@ -52,23 +57,44 @@
       key: 'B2C',
       mandatory: MANDATORY,
       summary: ['transactionType', 'hsn'],
-      optional: ['totalTaxAmount', 'sellerGstin'],
-      raw: MANDATORY,
+      optional: ['sellerGstin', 'totalTaxAmount', 'creditNoteNo', 'creditNoteDate'],
       sheetNames: ['B2C Sales Raw Data', 'B2C Sales', 'HSN Summary', 'Doc Summary']
     },
     B2B: {
       key: 'B2B',
-      mandatory: MANDATORY,
+      // GSTR-1 Table 4A is filed invoice-wise: the recipient GSTIN and name are required
+      mandatory: MANDATORY.concat(['customerGstin', 'buyerName']),
       summary: ['transactionType', 'hsn'],
-      optional: ['totalTaxAmount', 'sellerGstin', 'customerGstin', 'buyerName'],
-      raw: ['invoiceNumber', 'invoiceDate', 'customerGstin', 'buyerName', 'quantity', 'sku', 'shipToState',
-        'invoiceAmount', 'taxExclusiveGross', 'cgstRate', 'sgstRate', 'utgstRate', 'igstRate',
-        'tcsCgstAmount', 'tcsSgstAmount', 'tcsUtgstAmount', 'tcsIgstAmount'],
-      sheetNames: ['B2B Sales Raw Data', 'B2B Sales', 'HSN Summary', 'Doc Summary']
+      optional: ['sellerGstin', 'totalTaxAmount', 'customerShipGstin', 'billToState', 'creditNoteNo', 'creditNoteDate'],
+      sheetNames: ['B2B Sales Raw Data', 'B2B Sales', 'B2B Credit Notes', 'HSN Summary', 'Doc Summary']
     }
   };
 
-  const api = { forceJsInflate: false };
+  /* GST state codes (place of supply) */
+  const STATE_CODES = [
+    ['01', 'Jammu and Kashmir', ['jammuandkashmir', 'jammukashmir']], ['02', 'Himachal Pradesh', ['himachalpradesh']],
+    ['03', 'Punjab', ['punjab']], ['04', 'Chandigarh', ['chandigarh']], ['05', 'Uttarakhand', ['uttarakhand', 'uttaranchal']],
+    ['06', 'Haryana', ['haryana']], ['07', 'Delhi', ['delhi', 'newdelhi', 'nctofdelhi']], ['08', 'Rajasthan', ['rajasthan']],
+    ['09', 'Uttar Pradesh', ['uttarpradesh']], ['10', 'Bihar', ['bihar']], ['11', 'Sikkim', ['sikkim']],
+    ['12', 'Arunachal Pradesh', ['arunachalpradesh']], ['13', 'Nagaland', ['nagaland']], ['14', 'Manipur', ['manipur']],
+    ['15', 'Mizoram', ['mizoram']], ['16', 'Tripura', ['tripura']], ['17', 'Meghalaya', ['meghalaya']], ['18', 'Assam', ['assam']],
+    ['19', 'West Bengal', ['westbengal']], ['20', 'Jharkhand', ['jharkhand']], ['21', 'Odisha', ['odisha', 'orissa']],
+    ['22', 'Chhattisgarh', ['chhattisgarh', 'chattisgarh']], ['23', 'Madhya Pradesh', ['madhyapradesh']], ['24', 'Gujarat', ['gujarat']],
+    ['26', 'Dadra and Nagar Haveli and Daman and Diu', ['dadraandnagarhavelianddamananddiu', 'dadranagarhavelidamandiu', 'dadraandnagarhaveli', 'damananddiu', 'dadranagarhaveli', 'damandiu']],
+    ['27', 'Maharashtra', ['maharashtra']], ['29', 'Karnataka', ['karnataka']], ['30', 'Goa', ['goa']], ['31', 'Lakshadweep', ['lakshadweep']],
+    ['32', 'Kerala', ['kerala']], ['33', 'Tamil Nadu', ['tamilnadu']], ['34', 'Puducherry', ['puducherry', 'pondicherry']],
+    ['35', 'Andaman and Nicobar Islands', ['andamanandnicobarislands', 'andamannicobarislands', 'andamanandnicobar', 'andamannicobar']],
+    ['36', 'Telangana', ['telangana']], ['37', 'Andhra Pradesh', ['andhrapradesh']], ['38', 'Ladakh', ['ladakh']]
+  ];
+  const POS = new Map();
+  STATE_CODES.forEach(([c, n, keys]) => keys.forEach((k) => POS.set(k, c + '-' + n)));
+  function placeOfSupply(state) {
+    if (!state) return '';
+    const k = String(state).toLowerCase().replace(/&/g, 'and').replace(/[^a-z]/g, '');
+    return POS.get(k) || String(state);
+  }
+
+  const api = { forceJsInflate: false, forceJsDeflate: false };
   const norm = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
 
   /* ------------------------------------------------------------------ *
@@ -708,8 +734,8 @@
           let d = NaN;
           if (typeof v === 'number') d = v + dateShift;
           else if (v && typeof v === 'object') d = parseDateString(v.iso);
-          else if (v != null && v !== '') { d = parseDateString(String(v)); if (d !== d) dateText[n] = String(v); }
-          c.data[n] = d;
+          else if (v != null && v !== '') { d = parseDateString(String(v)); if (d !== d && fields[k] === 'invoiceDate') dateText[n] = String(v); }
+          c.data[n] = d === d ? Math.floor(d + 1e-9) : d; // keep the date only (no time)
         } else {
           c.data[n] = typeof v === 'number' ? v : toNumber(v);
         }
@@ -748,70 +774,92 @@
     if (idx) for (let k = 0; k < idx.length; k++) fn(idx[k]);
     else for (let i = 0; i < ds.n; i++) fn(i);
   }
-
-  function gstinList(ds) {
+  function gstinList(ds, idx) {
     if (!ds.cols.sellerGstin) return [];
     const s = new Set(), d = ds.cols.sellerGstin.data;
-    for (let i = 0; i < ds.n; i++) if (d[i]) s.add(d[i]);
+    forRows(ds, idx, (i) => { if (d[i]) s.add(d[i]); });
     return Array.from(s).sort();
   }
 
-  // Excel-like text compare (case insensitive)
-  const collator = typeof Intl !== 'undefined' ? new Intl.Collator('en', { sensitivity: 'base', numeric: false }) : null;
-  const textCmp = (a, b) => {
-    const A = a.toUpperCase(), B = b.toUpperCase();
-    return A < B ? -1 : A > B ? 1 : 0;
-  };
-  // Mimic Excel pivot ordering: numbers, then text, blanks last
+  const textCmp = (a, b) => { const A = a.toUpperCase(), B = b.toUpperCase(); return A < B ? -1 : A > B ? 1 : 0; };
+  // Excel pivot ordering: numbers, then text, blanks last
   function itemCmp(a, b) {
     if (a.blank !== b.blank) return a.blank ? 1 : -1;
     if (a.isNum !== b.isNum) return a.isNum ? -1 : 1;
     if (a.isNum) return a.num - b.num;
     return textCmp(a.text, b.text);
   }
+  // Natural document-number order: IN-1, IN-2 … IN-10
+  function natKey(s) {
+    const m = /^(.*?)(\d+)$/.exec(s);
+    return m ? { p: m[1].toUpperCase(), n: parseInt(m[2], 10), s: s.toUpperCase() } : { p: s.toUpperCase(), n: -1, s: s.toUpperCase() };
+  }
+  function natCmp(a, b) { // a, b = natKey
+    if (a.p !== b.p) return a.p < b.p ? -1 : 1;
+    if (a.n !== b.n) return a.n - b.n;
+    return a.s < b.s ? -1 : a.s > b.s ? 1 : 0;
+  }
+
+  const isRefund = (t) => t != null && /refund|return/i.test(t);
+  const isCancel = (t) => t != null && /cancel/i.test(t);
 
   function totalTax(ds, i) {
-    if (ds.cols.totalTaxAmount) { const v = ds.cols.totalTaxAmount.data[i]; return Number.isNaN(v) ? 0 : v; }
+    if (ds.cols.totalTaxAmount) { const v = ds.cols.totalTaxAmount.data[i]; return v !== v ? 0 : v; }
     const a = ds.cols.invoiceAmount.data[i], g = ds.cols.taxExclusiveGross.data[i];
-    return (Number.isNaN(a) ? 0 : a) - (Number.isNaN(g) ? 0 : g);
+    return r6((a !== a ? 0 : a) - (g !== g ? 0 : g));
+  }
+  /* Net quantity: Shipment +, Refund −, Cancel 0 (a cancelled order never shipped) */
+  function netQty(ds, i) {
+    const q = ds.cols.quantity.data[i];
+    if (q !== q) return NaN;
+    const t = ds.cols.transactionType ? ds.cols.transactionType.data[i] : null;
+    if (t != null && t !== '') {
+      if (isRefund(t)) return -Math.abs(q);
+      if (isCancel(t)) return 0;
+      return q;
+    }
+    const g = ds.cols.taxExclusiveGross.data[i];
+    return g < 0 ? -Math.abs(q) : q;
   }
 
-  /* Neumaier compensated sums for 3 measures – exact totals even over millions of rows */
+  /* Neumaier compensated sums – exact totals even over millions of rows */
   class Acc {
-    constructor() { this.s = [0, 0, 0]; this.c = [0, 0, 0]; }
-    add(a, b, d) { this._a(0, a); this._a(1, b); this._a(2, d); }
-    _a(k, x) { const s = this.s[k], t = s + x; this.c[k] += Math.abs(s) >= Math.abs(x) ? (s - t) + x : (x - t) + s; this.s[k] = t; }
-    v(k) { return this.s[k] + this.c[k]; }
+    constructor(n) { this.s = new Float64Array(n || 3); this.c = new Float64Array(n || 3); }
+    add(k, x) { const s = this.s[k], t = s + x; this.c[k] += Math.abs(s) >= Math.abs(x) ? (s - t) + x : (x - t) + s; this.s[k] = t; }
+    v(k) { return r6(this.s[k] + this.c[k]); }
   }
 
-  /* Generic pivot: rows grouped by first field + rate fields; sums of qty, gross, tax */
+  function hasUtgst(ds) { const d = ds.cols.utgstRate.data; for (let i = 0; i < ds.n; i++) if (d[i] > 0) return true; return false; }
+
+  /* Pivot: first field × rates → net qty, gross, total tax */
   function pivot(ds, idx, firstField, firstNumeric) {
     const c = ds.cols;
-    const hasUt = (() => { const d = c.utgstRate.data; for (let i = 0; i < ds.n; i++) if (d[i] > 0) return true; return false; })();
-    const rateFields = hasUt ? ['cgstRate', 'sgstRate', 'utgstRate', 'igstRate'] : ['cgstRate', 'sgstRate', 'igstRate'];
-    const groups = new Map();
+    const rateFields = hasUtgst(ds) ? ['cgstRate', 'sgstRate', 'utgstRate', 'igstRate'] : ['cgstRate', 'sgstRate', 'igstRate'];
+    const groups = new Map(), labelOf = new Map();
     const first = c[firstField] ? c[firstField].data : null;
-    const q = c.quantity.data, g = c.taxExclusiveGross.data;
-    const T = new Acc(); // grand totals: [qty, gross, tax]
-    const labelOf = new Map(); // Excel shows the first spelling seen for an item
+    const g = c.taxExclusiveGross.data;
+    const T = new Acc(3);
     forRows(ds, idx, (i) => {
       const raw = first ? first[i] : null;
       const label = raw == null || raw === '' ? null : String(raw);
       const k1 = label == null ? '\u0000' : label.toUpperCase();
-      let key = k1;
       if (label != null && !labelOf.has(k1)) labelOf.set(k1, label);
+      let key = k1;
       const rates = new Array(rateFields.length);
       for (let r = 0; r < rateFields.length; r++) { const v = c[rateFields[r]].data[i]; rates[r] = v; key += '|' + (v !== v ? '' : v); }
       let gr = groups.get(key);
-      if (!gr) { gr = { label: label == null ? null : labelOf.get(k1), rates, acc: new Acc() }; groups.set(key, gr); }
-      const qv = q[i], gv = g[i], tv = totalTax(ds, i);
-      gr.acc.add(qv === qv ? qv : 0, gv === gv ? gv : 0, tv);
-      T.add(qv === qv ? qv : 0, gv === gv ? gv : 0, tv);
+      if (!gr) { gr = { k1, rates, acc: new Acc(3) }; groups.set(key, gr); }
+      const q = netQty(ds, i), gv = g[i], tv = totalTax(ds, i);
+      const qq = q === q ? q : 0, gg = gv === gv ? gv : 0;
+      gr.acc.add(0, qq); gr.acc.add(1, gg); gr.acc.add(2, tv);
+      T.add(0, qq); T.add(1, gg); T.add(2, tv);
     });
-    const rows = Array.from(groups.values());
+    // drop groups that only hold cancelled orders (net quantity, value and tax all zero, no tax rate)
+    const rows = Array.from(groups.values()).filter((r) => r.acc.v(0) !== 0 || r.acc.v(1) !== 0 || r.acc.v(2) !== 0 || r.rates.some((v) => v > 0));
     rows.forEach((r) => {
+      r.label = r.k1 === '\u0000' ? null : labelOf.get(r.k1);
       r.item = mkItem(r.label, firstNumeric);
-      r.rateItems = r.rates.map((v) => ({ blank: Number.isNaN(v), isNum: !Number.isNaN(v), num: v, text: '' }));
+      r.rateItems = r.rates.map((v) => ({ blank: v !== v, isNum: v === v, num: v, text: '' }));
     });
     rows.sort((a, b) => {
       let d = itemCmp(a.item, b.item); if (d) return d;
@@ -820,8 +868,8 @@
     });
     return {
       rateFields,
-      rows: rows.map((r) => ({ label: r.label, labelIsNum: r.item.isNum, labelNum: r.item.num, rates: r.rates, qty: r6(r.acc.v(0)), gross: r6(r.acc.v(1)), tax: r6(r.acc.v(2)) })),
-      total: { qty: r6(T.v(0)), gross: r6(T.v(1)), tax: r6(T.v(2)) }
+      rows: rows.map((r) => ({ label: r.label, labelIsNum: r.item.isNum, labelNum: r.item.num, rates: r.rates, qty: r.acc.v(0), gross: r.acc.v(1), tax: r.acc.v(2) })),
+      total: { qty: T.v(0), gross: T.v(1), tax: T.v(2) }
     };
   }
   function mkItem(label, numericAllowed) {
@@ -830,87 +878,159 @@
     return { blank: false, isNum: false, num: 0, text: label };
   }
 
-  /* Document summary */
+  /* ---- Document summary (GSTR-1 Table 13) ---- */
+  const TYPE_ORDER = (t) => (/shipment/i.test(t) ? 0 : /replace/i.test(t) ? 1 : /refund|return/i.test(t) ? 2 : /cancel/i.test(t) ? 3 : 4);
   function docSummary(ds, idx) {
     const c = ds.cols;
     const inv = c.invoiceNumber.data, tt = c.transactionType ? c.transactionType.data : null;
-    const pairs = new Map();
-    const invTypes = new Map(); // invoice -> {cancel:bool, other:bool}
-    let blankCancel = 0;
+    const dt = c.invoiceDate.data, gs = c.sellerGstin ? c.sellerGstin.data : null;
+    const cnCol = c.creditNoteNo ? c.creditNoteNo.data : null;
+    const invoices = new Map();
+    const notes = new Map();
+    let blankCancel = 0, blankOther = 0;
     forRows(ds, idx, (i) => {
       const iv = inv[i] == null || inv[i] === '' ? null : String(inv[i]);
       const ty = tt ? (tt[i] == null || tt[i] === '' ? null : String(tt[i])) : null;
-      const key = (iv == null ? '\u0000' : iv.toUpperCase()) + '|' + (ty == null ? '\u0000' : ty.toUpperCase());
-      if (!pairs.has(key)) pairs.set(key, { inv: iv, type: ty });
-      const isCancel = ty != null && /^cancel/i.test(ty);
-      if (iv == null) { if (isCancel) blankCancel++; return; }
+      const g = gs ? (gs[i] || '') : '';
+      if (cnCol && cnCol[i]) {
+        const K = cnCol[i].toUpperCase();
+        if (!notes.has(K)) notes.set(K, { name: cnCol[i], gstin: g });
+      }
+      if (iv == null) { if (isCancel(ty)) blankCancel++; else blankOther++; return; }
       const K = iv.toUpperCase();
-      let st = invTypes.get(K);
-      if (!st) { st = { name: iv, cancel: false, other: false }; invTypes.set(K, st); }
-      if (isCancel) st.cancel = true; else st.other = true;
+      let st = invoices.get(K);
+      if (!st) { st = { name: iv, gstin: g, date: NaN, types: [], cancel: false, other: false, refund: false, cns: [] }; invoices.set(K, st); }
+      const d = dt[i]; if (d === d && !(st.date <= d)) st.date = d;
+      if (ty != null && st.types.indexOf(ty) === -1) st.types.push(ty);
+      if (isCancel(ty)) st.cancel = true; else st.other = true;
+      if (isRefund(ty)) st.refund = true;
+      if (cnCol && cnCol[i] && st.cns.indexOf(cnCol[i]) === -1) st.cns.push(cnCol[i]);
     });
-    const list = Array.from(pairs.values());
-    for (const p of list) { p.ku = p.inv == null ? null : p.inv.toUpperCase(); p.tu = p.type == null ? null : p.type.toUpperCase(); }
-    const cmpU = (a, b) => (a === b ? 0 : a == null ? 1 : b == null ? -1 : a < b ? -1 : 1);
-    list.sort((a, b) => cmpU(a.ku, b.ku) || cmpU(a.tu, b.tu));
-
-    // series: prefix + numeric suffix
-    const series = new Map();
-    const other = [];
-    invTypes.forEach((st) => {
-      const m = /^(.*?)(\d+)$/.exec(st.name);
-      if (!m) { other.push(st); return; }
-      const pre = m[1];
-      let s = series.get(pre.toUpperCase());
-      if (!s) { s = { prefix: pre, min: Infinity, max: -Infinity, minName: '', maxName: '', nums: new Map() }; series.set(pre.toUpperCase(), s); }
+    const list = Array.from(invoices.values());
+    list.forEach((s) => { s.key = natKey(s.name); s.types.sort((a, b) => TYPE_ORDER(a) - TYPE_ORDER(b) || textCmp(a, b)); });
+    list.sort((a, b) => natCmp(a.key, b.key));
+    const rows = list.map((s) => ({
+      inv: s.name, date: s.date, type: s.types.join(', '),
+      status: s.cancel && !s.other ? 'Cancelled' : s.refund ? 'Refunded' : 'Issued',
+      cn: s.cns.join(', '), gstin: s.gstin
+    }));
+    const choices = ['(All)'].concat(Array.from(new Set(list.map((s) => s.gstin).concat(Array.from(notes.values()).map((n) => n.gstin)).filter(Boolean))).sort());
+    const boxes = {};
+    if (choices.length === 2) { // one GSTIN: (All) is the same set of documents
+      boxes['(All)'] = boxes[choices[1]] = seriesRows(list, 'Invoices for outward supply', (s) => s.cancel && !s.other)
+        .concat(seriesRows(Array.from(notes.values()), 'Credit Note', () => false));
+    } else choices.forEach((ch) => {
+      const pick = (s) => ch === '(All)' || s.gstin === ch;
+      boxes[ch] = seriesRows(list.filter(pick), 'Invoices for outward supply', (s) => s.cancel && !s.other)
+        .concat(seriesRows(Array.from(notes.values()).filter(pick), 'Credit Note', () => false));
+    });
+    return { rows, blankCancel, blankOther, choices, boxes, invoiceCount: list.length, noteCount: notes.size, hasTxn: !!tt, hasCn: !!cnCol };
+  }
+  /* Groups document numbers into series (prefix + running number) */
+  function seriesRows(docs, nature, isCancelled) {
+    const series = new Map(), other = [];
+    docs.forEach((d) => {
+      const m = /^(.*?)(\d+)$/.exec(d.name);
+      if (!m) { other.push(d); return; }
+      const P = m[1].toUpperCase();
+      let s = series.get(P);
+      if (!s) { s = { prefix: m[1], min: Infinity, max: -Infinity, minName: '', maxName: '', nums: new Map() }; series.set(P, s); }
       const num = parseInt(m[2], 10);
-      if (num < s.min) { s.min = num; s.minName = st.name; }
-      if (num > s.max) { s.max = num; s.maxName = st.name; }
-      const prev = s.nums.get(num);
-      // an invoice counts as cancelled only if every row for it is a cancellation
-      s.nums.set(num, prev === undefined ? (st.cancel && !st.other) : (prev && st.cancel && !st.other));
+      if (num < s.min) { s.min = num; s.minName = d.name; }
+      if (num > s.max) { s.max = num; s.maxName = d.name; }
+      const c = isCancelled(d), prev = s.nums.get(num);
+      s.nums.set(num, prev === undefined ? c : prev && c);
     });
     const out = [];
     Array.from(series.values()).sort((a, b) => textCmp(a.prefix, b.prefix)).forEach((s) => {
       const total = s.max - s.min + 1;
-      let cancelled = 0, missing = 0;
-      if (total <= 5e6) {
-        for (let k = s.min; k <= s.max; k++) {
-          const v = s.nums.get(k);
-          if (v === undefined) missing++; else if (v) cancelled++;
-        }
-      }
-      out.push({ series: s.prefix || '(numeric)', min: s.minName, max: s.maxName, total, cancelledInvoices: cancelled, missing, cancelled: cancelled + missing, final: total - cancelled - missing });
+      let cancelled = 0;
+      for (let k = s.min; k <= s.max; k++) { const v = s.nums.get(k); if (v === undefined || v) cancelled++; }
+      out.push({ nature, series: s.prefix || '(numeric)', min: s.minName, max: s.maxName, total, cancelled, final: total - cancelled });
     });
     if (other.length) {
-      const cancelled = other.filter((o) => o.cancel && !o.other).length;
-      out.push({ series: '(other)', min: other[0].name, max: other[other.length - 1].name, total: other.length, cancelledInvoices: cancelled, missing: 0, cancelled, final: other.length - cancelled });
+      const cancelled = other.filter(isCancelled).length;
+      out.push({ nature, series: '(other)', min: other[0].name, max: other[other.length - 1].name, total: other.length, cancelled, final: other.length - cancelled });
     }
-    return { pairs: list, series: out, blankCancel, invoiceCount: invTypes.size };
+    return out;
+  }
+
+  /* ---- B2B: GSTR-1 Table 4A (invoices) and 9B (credit notes) ---- */
+  function splitTax(ds, i, tax) {
+    const c = ds.cols;
+    const cg = c.cgstRate.data[i] || 0, sg = c.sgstRate.data[i] || 0, ug = c.utgstRate.data[i] || 0, ig = c.igstRate.data[i] || 0;
+    const r = cg + sg + ug + ig;
+    if (!r) return [0, 0, 0, r];
+    return [tax * ig / r, tax * cg / r, tax * (sg + ug) / r, r];
+  }
+  function b2bLists(ds, idx) {
+    const c = ds.cols;
+    const inv = c.invoiceNumber.data, tt = c.transactionType ? c.transactionType.data : null;
+    const gs = c.sellerGstin ? c.sellerGstin.data : null, cg = c.customerGstin ? c.customerGstin.data : null, bn = c.buyerName ? c.buyerName.data : null;
+    const dt = c.invoiceDate.data, st = c.shipToState.data, amt = c.invoiceAmount.data, gross = c.taxExclusiveGross.data;
+    const cnNo = c.creditNoteNo ? c.creditNoteNo.data : null, cnDt = c.creditNoteDate ? c.creditNoteDate.data : null;
+    const invMap = new Map(), invValue = new Map(), cnMap = new Map(), cnValue = new Map();
+    const T = new Acc(5), CT = new Acc(5);
+    forRows(ds, idx, (i) => {
+      const ty = tt ? tt[i] : null;
+      if (isCancel(ty)) return;
+      const iv = inv[i] ? String(inv[i]) : '';
+      const tax = totalTax(ds, i), [ig, cgs, sgs, rate] = splitTax(ds, i, tax);
+      const a = amt[i] === amt[i] ? amt[i] : 0, g = gross[i] === gross[i] ? gross[i] : 0;
+      const refund = isRefund(ty) || (!tt && g < 0);
+      if (!refund) {
+        const key = iv.toUpperCase() + '|' + rate;
+        let r = invMap.get(key);
+        if (!r) { r = { seller: gs ? gs[i] || '' : '', gstin: cg ? cg[i] || '' : '', name: bn ? bn[i] || '' : '', inv: iv, date: dt[i], pos: placeOfSupply(st[i]), rate: r6(rate), acc: new Acc(4) }; invMap.set(key, r); }
+        r.acc.add(0, g); r.acc.add(1, ig); r.acc.add(2, cgs); r.acc.add(3, sgs);
+        invValue.set(iv.toUpperCase(), (invValue.get(iv.toUpperCase()) || 0) + a);
+        T.add(0, g); T.add(1, ig); T.add(2, cgs); T.add(3, sgs);
+      } else {
+        const note = cnNo && cnNo[i] ? String(cnNo[i]) : iv;
+        const key = note.toUpperCase() + '|' + rate;
+        let r = cnMap.get(key);
+        if (!r) {
+          const nd = cnDt && cnDt[i] === cnDt[i] ? cnDt[i] : dt[i];
+          r = { seller: gs ? gs[i] || '' : '', gstin: cg ? cg[i] || '' : '', name: bn ? bn[i] || '' : '', note, noteDate: nd, inv: iv, invDate: dt[i], pos: placeOfSupply(st[i]), rate: r6(rate), acc: new Acc(4) };
+          cnMap.set(key, r);
+        }
+        r.acc.add(0, Math.abs(g)); r.acc.add(1, Math.abs(ig)); r.acc.add(2, Math.abs(cgs)); r.acc.add(3, Math.abs(sgs));
+        cnValue.set(note.toUpperCase(), (cnValue.get(note.toUpperCase()) || 0) + Math.abs(a));
+        CT.add(0, Math.abs(g)); CT.add(1, Math.abs(ig)); CT.add(2, Math.abs(cgs)); CT.add(3, Math.abs(sgs));
+      }
+    });
+    const fin = (m, valMap, keyName) => {
+      const arr = Array.from(m.values());
+      arr.forEach((r) => { r.k = natKey(r[keyName]); r.value = r6(valMap.get(r[keyName].toUpperCase()) || 0); r.taxable = r.acc.v(0); r.igst = r.acc.v(1); r.cgst = r.acc.v(2); r.sgst = r.acc.v(3); delete r.acc; });
+      arr.sort((a, b) => natCmp(a.k, b.k) || a.rate - b.rate);
+      arr.forEach((r) => delete r.k);
+      return arr;
+    };
+    return {
+      invoices: fin(invMap, invValue, 'inv'), invTotal: { taxable: T.v(0), igst: T.v(1), cgst: T.v(2), sgst: T.v(3), value: r6(Array.from(invValue.values()).reduce((s, v) => s + v, 0)) },
+      notes: fin(cnMap, cnValue, 'note'), noteTotal: { taxable: CT.v(0), igst: CT.v(1), cgst: CT.v(2), sgst: CT.v(3), value: r6(Array.from(cnValue.values()).reduce((s, v) => s + v, 0)) }
+    };
   }
 
   function kpis(ds, idx) {
     const c = ds.cols;
-    let rows = 0; const A1 = new Acc(), A2 = new Acc();
+    let rows = 0;
+    const A = new Acc(5);
     const states = new Set(), invs = new Set();
-    const Q = c.quantity.data, G = c.taxExclusiveGross.data, A = c.invoiceAmount.data;
-    const T = c.totalTaxAmount ? c.totalTaxAmount.data : null;
+    const G = c.taxExclusiveGross.data, AM = c.invoiceAmount.data;
     const tc = ['tcsCgstAmount', 'tcsSgstAmount', 'tcsUtgstAmount', 'tcsIgstAmount'].map((f) => c[f].data);
     const ST = c.shipToState.data, IV = c.invoiceNumber.data;
     let lastState = null, lastInv = null;
     forRows(ds, idx, (i) => {
       rows++;
-      const q = Q[i], g = G[i], a = A[i];
-      let t;
-      if (T) { t = T[i]; if (t !== t) t = 0; } else t = (a === a ? a : 0) - (g === g ? g : 0);
+      const q = netQty(ds, i), g = G[i], a = AM[i];
       let tcs = 0;
       for (let k = 0; k < 4; k++) { const v = tc[k][i]; if (v === v) tcs += v; }
-      A1.add(q === q ? q : 0, g === g ? g : 0, t);
-      A2.add(a === a ? a : 0, tcs, 0);
+      A.add(0, q === q ? q : 0); A.add(1, g === g ? g : 0); A.add(2, totalTax(ds, i)); A.add(3, a === a ? a : 0); A.add(4, tcs);
       const st = ST[i]; if (st && st !== lastState) { states.add(st.toUpperCase()); lastState = st; }
       const iv = IV[i]; if (iv && iv !== lastInv) { invs.add(iv.toUpperCase()); lastInv = iv; }
     });
-    return { rows, qty: r6(A1.v(0)), gross: r6(A1.v(1)), tax: r6(A1.v(2)), amount: r6(A2.v(0)), tcs: r6(A2.v(1)), states: states.size, invoices: invs.size };
+    return { rows, qty: A.v(0), gross: A.v(1), tax: A.v(2), amount: A.v(3), tcs: A.v(4), states: states.size, invoices: invs.size };
   }
 
   function analyze(ds, gstin) {
@@ -918,34 +1038,55 @@
     const idx = filterIndex(ds, gstin);
     const res = {
       gstin: gstin || '(All)',
+      profileKey: ds.profileKey,
       kpis: kpis(ds, idx),
       state: pivot(ds, idx, 'shipToState', false),
       hsn: ds.cols.hsn ? pivot(ds, idx, 'hsn', true) : null,
-      doc: ds.cols.invoiceNumber ? docSummary(ds, idx) : null,
-      hasTxnType: !!ds.cols.transactionType,
+      doc: docSummary(ds, idx),
+      b2b: ds.profileKey === 'B2B' ? b2bLists(ds, idx) : null,
+      choices: ['(All)'].concat(gstinList(ds, idx)),
       idx
     };
     res.ms = now() - t0;
     return res;
   }
 
+  /* ---- Raw sheet columns ---- */
+  function rawSpec(ds) {
+    const p = PROFILES[ds.profileKey], c = ds.cols;
+    const keys = ['sellerGstin', 'invoiceNumber', 'invoiceDate', 'transactionType'];
+    if (p.key === 'B2B') keys.push('customerGstin', 'buyerName');
+    keys.push('quantity', 'netQuantity', 'sku', 'hsn', 'shipToState');
+    if (p.key === 'B2B') { if (c.billToState) keys.push('billToState'); if (c.customerShipGstin) keys.push('customerShipGstin'); }
+    keys.push('invoiceAmount', 'taxExclusiveGross', 'totalTax', 'cgstRate', 'sgstRate', 'utgstRate', 'igstRate',
+      'tcsCgstAmount', 'tcsSgstAmount', 'tcsUtgstAmount', 'tcsIgstAmount');
+    if (c.creditNoteNo) keys.push('creditNoteNo');
+    if (c.creditNoteDate) keys.push('creditNoteDate');
+    return keys.map((k) => {
+      if (k === 'netQuantity') return { key: k, label: 'Net Quantity', kind: 'int', get: (i) => netQty(ds, i) };
+      if (k === 'totalTax') return { key: k, label: 'Total Tax Amount', kind: 'num', get: (i) => totalTax(ds, i) };
+      const f = FIELDS[k], col = c[k];
+      const label = f.kind === 'rate' ? f.label + ' (%)' : f.label;
+      const kind = k === 'hsn' ? 'hsn' : f.kind;
+      return { key: k, label, kind, data: col ? col.data : null };
+    });
+  }
+  const hsnVal = (v) => (v != null && /^\d{1,15}$/.test(v) ? +v : v);
+
   /* Small preview of the raw sheet (first rows) */
   function rawPreview(ds, idx, limit) {
-    const p = PROFILES[ds.profileKey];
-    const fields = p.raw.filter((f) => ds.cols[f] || PROFILES[ds.profileKey].mandatory.indexOf(f) !== -1);
+    const spec = rawSpec(ds);
     const rows = [];
-    let k = 0;
     const total = idx ? idx.length : ds.n;
-    for (; k < Math.min(limit, total); k++) {
+    for (let k = 0; k < Math.min(limit, total); k++) {
       const i = idx ? idx[k] : k;
-      rows.push(fields.map((f) => {
-        const col = ds.cols[f]; if (!col) return null;
-        const v = col.data[i];
-        if (FIELDS[f].kind === 'date' && Number.isNaN(v) && ds.dateText[i]) return ds.dateText[i];
-        return (typeof v === 'number' && Number.isNaN(v)) ? null : v;
+      rows.push(spec.map((s) => {
+        let v = s.get ? s.get(i) : s.data ? s.data[i] : null;
+        if (s.kind === 'date' && v !== v && s.key === 'invoiceDate' && ds.dateText[i]) return ds.dateText[i];
+        return (typeof v === 'number' && v !== v) ? null : v;
       }));
     }
-    return { headers: fields.map((f) => FIELDS[f].label), kinds: fields.map((f) => FIELDS[f].kind), rows, total };
+    return { headers: spec.map((s) => s.label), kinds: spec.map((s) => s.kind), rows, total };
   }
 
   /* ------------------------------------------------------------------ *
@@ -954,69 +1095,57 @@
   const S = { // style ids (cellXfs index)
     def: 0, head: 1, txt: 2, txtB: 3, int: 4, intB: 5, num: 6, numB: 7, rate: 8, rateB: 9, date: 10, dateB: 11,
     totLbl: 12, totInt: 13, totNum: 14, filtLbl: 15, filtVal: 16, boxHead: 17, boxTxt: 18, boxInt: 19, note: 20,
-    lbl: 21, lblB: 22, totBlank: 23, title: 24, boxIntHi: 25
+    lbl: 21, lblB: 22, totBlank: 23, title: 24, boxIntHi: 25, hint: 26, gen: 27, genB: 28
   };
   function stylesXml() {
     const C = { navy: 'FF1F3864', band: 'FFF3F6FC', total: 'FFD9E2F3', filt: 'FFDEEAF6', box: 'FFE2EFDA', line: 'FFD0D7E5', text: 'FF1F2937', grey: 'FF6B7280' };
-    const fonts = [
-      `<font><sz val="11"/><color rgb="${C.text}"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>`,
-      `<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>`,
-      `<font><b/><sz val="11"/><color rgb="${C.text}"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>`,
-      `<font><i/><sz val="10"/><color rgb="${C.grey}"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>`,
-      `<font><b/><sz val="11"/><color rgb="FF1F3864"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>`,
-      `<font><b/><sz val="11"/><color rgb="FF375623"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>`
-    ];
+    const font = (o) => `<font>${o.b ? '<b/>' : ''}${o.i ? '<i/>' : ''}<sz val="${o.sz || 11}"/><color rgb="${o.c || C.text}"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>`;
+    const fonts = [font({}), font({ b: 1, c: 'FFFFFFFF' }), font({ b: 1 }), font({ i: 1, sz: 10, c: C.grey }), font({ b: 1, c: 'FF1F3864' }), font({ b: 1, c: 'FF375623' }), font({ b: 1, c: 'FF4F46E5' }), font({ i: 1, sz: 10, c: 'FF4F46E5' })];
     const fill = (c) => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`;
     const fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>',
-      fill(C.navy), fill(C.band), fill(C.total), fill(C.filt), fill(C.box)];
-    const side = (t, c) => `<${t} style="thin"><color rgb="${c}"/></${t}>`;
+      fill(C.navy), fill(C.band), fill(C.total), fill(C.filt), fill(C.box), fill('FFFFF7D6')];
+    const side = (t, c, s) => `<${t} style="${s || 'thin'}"><color rgb="${c}"/></${t}>`;
     const borders = [
       '<border><left/><right/><top/><bottom/><diagonal/></border>',
       `<border>${side('left', C.line)}${side('right', C.line)}${side('top', C.line)}${side('bottom', C.line)}<diagonal/></border>`,
-      `<border>${side('left', C.line)}${side('right', C.line)}<top style="medium"><color rgb="${C.navy}"/></top><bottom style="medium"><color rgb="${C.navy}"/></bottom><diagonal/></border>`,
-      `<border>${side('left', 'FFA9C08C')}${side('right', 'FFA9C08C')}${side('top', 'FFA9C08C')}${side('bottom', 'FFA9C08C')}<diagonal/></border>`
+      `<border>${side('left', C.line)}${side('right', C.line)}${side('top', C.navy, 'medium')}${side('bottom', C.navy, 'medium')}<diagonal/></border>`,
+      `<border>${side('left', 'FFA9C08C')}${side('right', 'FFA9C08C')}${side('top', 'FFA9C08C')}${side('bottom', 'FFA9C08C')}<diagonal/></border>`,
+      `<border>${side('left', 'FF4F46E5', 'medium')}${side('right', 'FF4F46E5', 'medium')}${side('top', 'FF4F46E5', 'medium')}${side('bottom', 'FF4F46E5', 'medium')}<diagonal/></border>`
     ];
-    const xf = (font, fillId, border, fmt, align, extra) =>
-      `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fillId}" borderId="${border}" xfId="0"${fmt ? ' applyNumberFormat="1"' : ''} applyFont="1" applyFill="1" applyBorder="1"${align ? ' applyAlignment="1"><alignment ' + align + '/></xf>' : '/>'}`;
-    const vc = 'vertical="center"';
+    const xf = (fontId, fillId, border, fmt, align) =>
+      `<xf numFmtId="${fmt}" fontId="${fontId}" fillId="${fillId}" borderId="${border}" xfId="0"${fmt ? ' applyNumberFormat="1"' : ''} applyFont="1" applyFill="1" applyBorder="1"${align ? ' applyAlignment="1"><alignment ' + align + '/></xf>' : '/>'}`;
+    const vc = 'vertical="center"', L = 'horizontal="left" ' + vc, R = 'horizontal="right" ' + vc, Cn = 'horizontal="center" ' + vc;
     const xfs = [
-      xf(0, 0, 0, 0, ''),                                                   // 0 def
-      xf(1, 2, 1, 0, 'horizontal="center" ' + vc + ' wrapText="1"'),       // 1 head
-      xf(0, 0, 1, 49, 'horizontal="left" ' + vc),                          // 2 txt
-      xf(0, 3, 1, 49, 'horizontal="left" ' + vc),                          // 3 txtB
-      xf(0, 0, 1, 3, 'horizontal="right" ' + vc),                          // 4 int
-      xf(0, 3, 1, 3, 'horizontal="right" ' + vc),                          // 5 intB
-      xf(0, 0, 1, 4, 'horizontal="right" ' + vc),                          // 6 num
-      xf(0, 3, 1, 4, 'horizontal="right" ' + vc),                          // 7 numB
-      xf(0, 0, 1, 165, 'horizontal="center" ' + vc),                       // 8 rate
-      xf(0, 3, 1, 165, 'horizontal="center" ' + vc),                       // 9 rateB
-      xf(0, 0, 1, 164, 'horizontal="center" ' + vc),                       // 10 date
-      xf(0, 3, 1, 164, 'horizontal="center" ' + vc),                       // 11 dateB
-      xf(4, 4, 2, 0, 'horizontal="left" ' + vc),                           // 12 totLbl
-      xf(4, 4, 2, 3, 'horizontal="right" ' + vc),                          // 13 totInt
-      xf(4, 4, 2, 4, 'horizontal="right" ' + vc),                          // 14 totNum
-      xf(2, 5, 1, 0, 'horizontal="left" ' + vc),                           // 15 filtLbl
-      xf(0, 5, 1, 0, 'horizontal="left" ' + vc),                           // 16 filtVal
-      xf(5, 6, 3, 0, 'horizontal="center" ' + vc + ' wrapText="1"'),       // 17 boxHead
-      xf(0, 0, 3, 49, 'horizontal="center" ' + vc),                        // 18 boxTxt
-      xf(0, 0, 3, 3, 'horizontal="center" ' + vc),                         // 19 boxInt
-      xf(3, 0, 0, 0, 'horizontal="left" ' + vc),                           // 20 note
-      xf(2, 0, 1, 0, 'horizontal="left" ' + vc),                           // 21 lbl (bold row label, General so numbers stay numbers)
-      xf(2, 3, 1, 0, 'horizontal="left" ' + vc),                           // 22 lblB
-      xf(4, 4, 2, 0, 'horizontal="center" ' + vc),                         // 23 totBlank
-      xf(4, 0, 0, 0, 'horizontal="left" ' + vc),                           // 24 title
-      xf(5, 0, 3, 3, 'horizontal="center" ' + vc)                          // 25 boxIntHi
+      xf(0, 0, 0, 0, ''),                          // 0 def
+      xf(1, 2, 1, 0, Cn + ' wrapText="1"'),        // 1 head
+      xf(0, 0, 1, 49, L), xf(0, 3, 1, 49, L),      // 2,3 txt
+      xf(0, 0, 1, 3, R), xf(0, 3, 1, 3, R),        // 4,5 int
+      xf(0, 0, 1, 4, R), xf(0, 3, 1, 4, R),        // 6,7 num
+      xf(0, 0, 1, 165, Cn), xf(0, 3, 1, 165, Cn),  // 8,9 rate
+      xf(0, 0, 1, 164, Cn), xf(0, 3, 1, 164, Cn),  // 10,11 date (date only)
+      xf(4, 4, 2, 0, L), xf(4, 4, 2, 3, R), xf(4, 4, 2, 4, R), // 12-14 totals
+      xf(2, 5, 1, 0, L),                           // 15 filter label
+      xf(6, 7, 4, 49, Cn),                         // 16 filter value (dropdown)
+      xf(5, 6, 3, 0, Cn + ' wrapText="1"'),        // 17 box head
+      xf(0, 0, 3, 49, Cn), xf(0, 0, 3, 3, Cn),     // 18,19 box values
+      xf(3, 0, 0, 0, L),                           // 20 note
+      xf(2, 0, 1, 0, L), xf(2, 3, 1, 0, L),        // 21,22 bold row label
+      xf(4, 4, 2, 0, Cn),                          // 23 total blank
+      xf(4, 0, 0, 0, L),                           // 24 title
+      xf(5, 0, 3, 3, Cn),                          // 25 box highlight
+      xf(7, 0, 0, 0, L),                           // 26 hint
+      xf(0, 0, 1, 0, L), xf(0, 3, 1, 0, L)         // 27,28 general (numbers as typed, e.g. HSN)
     ];
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-      '<numFmts count="2"><numFmt numFmtId="164" formatCode="dd\\-mm\\-yyyy\\ hh:mm"/><numFmt numFmtId="165" formatCode="0.00##"/></numFmts>' +
+      '<numFmts count="2"><numFmt numFmtId="164" formatCode="dd\\-mm\\-yyyy"/><numFmt numFmtId="165" formatCode="0.00##"/></numFmts>' +
       `<fonts count="${fonts.length}">${fonts.join('')}</fonts>` +
       `<fills count="${fills.length}">${fills.join('')}</fills>` +
       `<borders count="${borders.length}">${borders.join('')}</borders>` +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
       `<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>` +
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
-      '<dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>' +
+      '<dxfs count="1"><dxf><font><color rgb="FFB4BCCB"/></font></dxf></dxfs><tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>' +
       '</styleSheet>';
   }
 
@@ -1025,7 +1154,7 @@
   const groupedLen = (a) => { const d = intDigits(a); return d + Math.floor((d - 1) / 3); };
   const widthOfNumber = (v, k) => {
     const a = Math.abs(v), neg = v < 0 ? 1 : 0;
-    if (k === 'd') return 16;
+    if (k === 'd') return 11;
     if (k === 'i') return groupedLen(a) + neg;
     if (k === 'r') return intDigits(a) + 3 + neg;
     if (k === 'g') return String(v).length;
@@ -1126,12 +1255,12 @@
 
   function sheetHead(opt, widths, maxCol, rows) {
     const h = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'];
-    h.push('<sheetPr><tabColor rgb="' + opt.tab + '"/><pageSetUpPr fitToPage="1"/></sheetPr>');
+    h.push('<sheetPr' + (opt.autoFilter ? ' filterMode="0"' : '') + '><tabColor rgb="' + opt.tab + '"/><pageSetUpPr fitToPage="1"/></sheetPr>');
     h.push('<dimension ref="A1:' + colLetter(Math.max(maxCol, 1) - 1) + Math.max(rows, 1) + '"/>');
     h.push('<sheetViews><sheetView ' + (opt.selected ? 'tabSelected="1" ' : '') + 'showGridLines="0" zoomScale="100" workbookViewId="0">');
     if (opt.freezeRow) {
       const tl = 'A' + (opt.freezeRow + 1);
-      h.push('<pane ySplit="' + opt.freezeRow + '" topLeftCell="' + tl + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="' + tl + '" sqref="' + tl + '"/>');
+      h.push('<pane ySplit="' + opt.freezeRow + '" topLeftCell="' + tl + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="' + (opt.active || tl) + '" sqref="' + (opt.active || tl) + '"/>');
     } else h.push('<selection activeCell="A1" sqref="A1"/>');
     h.push('</sheetView></sheetViews><sheetFormatPr defaultRowHeight="18" customHeight="1"/><cols>');
     for (let i = 0; i < maxCol; i++) {
@@ -1144,25 +1273,43 @@
   function sheetTail(opt) {
     let tail = '</sheetData>';
     if (opt.autoFilter) tail += '<autoFilter ref="' + opt.autoFilter + '"/>';
+    if (opt.cf) opt.cf.forEach((c, k) => {
+      tail += '<conditionalFormatting sqref="' + c.ref + '"><cfRule type="expression" dxfId="0" priority="' + (k + 1) + '"><formula>' + escapeXml(c.formula) + '</formula></cfRule></conditionalFormatting>';
+    });
+    if (opt.validation) {
+      tail += '<dataValidations count="1"><dataValidation type="list" allowBlank="0" showInputMessage="1" showErrorMessage="1" errorTitle="Seller GSTIN" error="Please pick a value from the list." promptTitle="Seller GSTIN" prompt="Choose (All) or one GSTIN – every number on this sheet updates." sqref="' + opt.validation.cell + '"><formula1>' + opt.validation.list + '</formula1></dataValidation></dataValidations>';
+    }
     tail += '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>';
     tail += '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>';
     tail += '<headerFooter><oddFooter>&amp;L&amp;8' + escapeXml((opt.footer || '').replace(/&/g, '&&')) + '&amp;R&amp;8Page &amp;P of &amp;N</oddFooter></headerFooter>';
     return tail + '</worksheet>';
   }
 
-  /* Small sheets (pivots) are built in memory with cell references */
+  /* Small sheets are built in memory with cell references.
+   * A cell is [value, style, kind]; value may be {f: formula, v: cachedValue}. */
   class SheetBuilder {
     constructor(sst) { this.sst = sst; this.parts = []; this.widths = []; this.rowN = 0; this.maxCol = 0; }
     w(ci, len) { if ((this.widths[ci] || 0) < len) this.widths[ci] = len; if (ci + 1 > this.maxCol) this.maxCol = ci + 1; }
     blank() { this.rowN++; }
-    /* cells: [value, style, kind]; kind: s text, n number(2dp), i int, r rate, g general number */
     row(cells, opts) {
       const r = ++this.rowN, o = opts || {};
       let x = '<row r="' + r + '"' + (o.ht ? ' ht="' + o.ht + '" customHeight="1"' : '') + '>';
       for (let ci = 0; ci < cells.length; ci++) {
         const cell = cells[ci]; if (!cell) continue;
-        const v = cell[0], st = cell[1], k = cell[2], ref = colLetter(ci) + r;
+        let v = cell[0]; const st = cell[1], k = cell[2], ref = colLetter(ci) + r;
         if (ci + 1 > this.maxCol) this.maxCol = ci + 1;
+        if (v && typeof v === 'object') { // formula
+          const cv = v.v;
+          if (typeof cv === 'number') {
+            x += '<c r="' + ref + '" s="' + st + '"><f>' + escapeXml(v.f) + '</f><v>' + cv + '</v></c>';
+            if (!o.noWidth) this.w(ci, widthOfNumber(cv, k));
+          } else {
+            const s = cv == null ? '' : String(cv);
+            x += '<c r="' + ref + '" s="' + st + '" t="str"><f>' + escapeXml(v.f) + '</f><v>' + escapeXml(s) + '</v></c>';
+            if (!o.noWidth) this.w(ci, s.length);
+          }
+          continue;
+        }
         if (v == null || v === '' || (typeof v === 'number' && v !== v)) { x += '<c r="' + ref + '" s="' + st + '"/>'; continue; }
         if (typeof v === 'number') {
           x += '<c r="' + ref + '" s="' + st + '"><v>' + v + '</v></c>';
@@ -1179,55 +1326,52 @@
   }
 
   /* Raw data sheet: widths from a cheap pre-pass, then rows streamed straight into the compressor */
-  async function writeRawSheet(ds, idx, profile, sst, emit, opt, onProgress) {
-    const fields = profile.raw.filter((f) => ds.cols[f] || profile.mandatory.indexOf(f) !== -1);
-    const F = fields.length;
-    const kinds = fields.map((f) => FIELDS[f].kind);
-    const datas = fields.map((f) => (ds.cols[f] ? ds.cols[f].data : null));
+  async function writeRawSheet(ds, idx, spec, sst, emit, opt, onProgress) {
+    const F = spec.length;
     const total = idx ? idx.length : ds.n;
+    const val = (s, i) => (s.get ? s.get(i) : s.data ? s.data[i] : null);
     // pre-pass for column widths
-    const widths = fields.map((f) => FIELDS[f].label.length * 1.1 + 2.5); // + filter button
+    const widths = spec.map((s) => s.label.length * 1.1 + 2.5); // + filter button
     for (let c = 0; c < F; c++) {
-      const d = datas[c]; if (!d) continue;
-      const kind = kinds[c];
-      if (kind === 'text') {
+      const s = spec[c];
+      if (!s.get && !s.data) continue;
+      if (s.kind === 'text' || s.kind === 'hsn') {
         let m = 0;
-        for (let k = 0; k < total; k++) { const v = d[idx ? idx[k] : k]; if (v && v.length > m) m = v.length; }
+        for (let k = 0; k < total; k++) { const v = val(s, idx ? idx[k] : k); if (v && v.length > m) m = v.length; }
         widths[c] = Math.max(widths[c], m);
-      } else if (kind === 'date') {
-        widths[c] = Math.max(widths[c], 16);
-        for (const key in ds.dateText) { const s = ds.dateText[key]; if (s && s.length > widths[c]) widths[c] = s.length; }
+      } else if (s.kind === 'date') {
+        widths[c] = Math.max(widths[c], 11);
+        if (s.key === 'invoiceDate') for (const key in ds.dateText) { const t = ds.dateText[key]; if (t && t.length > widths[c]) widths[c] = t.length; }
       } else {
         let mx = 0, neg = false, frac = false;
-        for (let k = 0; k < total; k++) { const v = d[idx ? idx[k] : k]; if (v !== v) continue; const a = v < 0 ? (neg = true, -v) : v; if (a > mx) mx = a; if (kind === 'int' && !frac && a % 1) frac = true; }
-        const kk = kind === 'int' ? (frac ? 'n' : 'i') : kind === 'rate' ? 'r' : 'n';
-        widths[c] = Math.max(widths[c], widthOfNumber(neg ? -mx : mx, kk) + (neg && kk !== 'n' ? 0 : 0));
+        for (let k = 0; k < total; k++) { const v = val(s, idx ? idx[k] : k); if (v !== v || v == null) continue; const a = v < 0 ? (neg = true, -v) : v; if (a > mx) mx = a; if (s.kind === 'int' && !frac && a % 1) frac = true; }
+        const kk = s.kind === 'int' ? (frac ? 'n' : 'i') : s.kind === 'rate' ? 'r' : 'n';
+        widths[c] = Math.max(widths[c], widthOfNumber(neg ? -mx : mx, kk));
       }
     }
     const rows = total + 1, lastCol = colLetter(F - 1);
     opt.autoFilter = 'A1:' + lastCol + rows;
     const enc = new TextEncoder();
     let parts = [sheetHead(opt, widths, F, rows)], size = 0;
-    // header row
-    let hx = '<row r="1" ht="30" customHeight="1">';
-    fields.forEach((f, c) => { hx += '<c r="' + colLetter(c) + '1" s="' + S.head + '" t="s"><v>' + sst.id(FIELDS[f].label) + '</v></c>'; });
+    let hx = '<row r="1" ht="32" customHeight="1">';
+    spec.forEach((s, c) => { hx += '<c r="' + colLetter(c) + '1" s="' + S.head + '" t="s"><v>' + sst.id(s.label) + '</v></c>'; });
     parts.push(hx + '</row>');
-    // per kind style prefixes [plain, band]
-    const pre = kinds.map((k) => {
-      const st = k === 'text' ? [S.txt, S.txtB] : k === 'date' ? [S.date, S.dateB] : k === 'int' ? [S.int, S.intB] : k === 'rate' ? [S.rate, S.rateB] : [S.num, S.numB];
-      return [['<c s="' + st[0] + '"', '<c s="' + st[1] + '"'], st];
+    const pre = spec.map((s) => {
+      const st = s.kind === 'text' ? [S.txt, S.txtB] : s.kind === 'hsn' ? [S.gen, S.genB] : s.kind === 'date' ? [S.date, S.dateB] : s.kind === 'int' ? [S.int, S.intB] : s.kind === 'rate' ? [S.rate, S.rateB] : [S.num, S.numB];
+      return ['<c s="' + st[0] + '"', '<c s="' + st[1] + '"'];
     });
     const step = Math.max(1, Math.floor(total / 40));
     for (let k = 0; k < total; k++) {
       const i = idx ? idx[k] : k, band = k & 1;
       let x = '<row r="' + (k + 2) + '">';
       for (let c = 0; c < F; c++) {
-        const open = pre[c][0][band], d = datas[c];
-        const v = d ? d[i] : null;
-        if (kinds[c] === 'text') {
-          x += v == null || v === '' ? open + '/>' : open + ' t="s"><v>' + sst.id(v) + '</v></c>';
-        } else if (v !== v || v == null) {
-          if (kinds[c] === 'date' && ds.dateText[i]) x += open + ' t="s"><v>' + sst.id(ds.dateText[i]) + '</v></c>';
+        const s = spec[c], open = pre[c][band];
+        let v = val(s, i);
+        if (s.kind === 'hsn') v = hsnVal(v);
+        if (typeof v === 'string') {
+          x += v === '' ? open + '/>' : open + ' t="s"><v>' + sst.id(v) + '</v></c>';
+        } else if (v == null || v !== v) {
+          if (s.key === 'invoiceDate' && ds.dateText[i]) x += open + ' t="s"><v>' + sst.id(ds.dateText[i]) + '</v></c>';
           else x += open + '/>';
         } else x += open + '><v>' + v + '</v></c>';
       }
@@ -1242,73 +1386,171 @@
     return { cols: F, rows, lastCol };
   }
 
-  function buildPivotSheet(pv, firstHeader, gstin, numericLabel, sst) {
+  /* ---- formula helpers ---- */
+  const qSheet = (n) => "'" + n.replace(/'/g, "''") + "'";
+  function critText(label) { // exact, case-insensitive match; wildcards escaped
+    return '"=' + String(label).replace(/[~*?]/g, '~$&').replace(/"/g, '""') + '"';
+  }
+  function critNum(v) { return v !== v || v == null ? '""' : String(v); }
+
+  function filterRow(sh, gstin) {
+    sh.row([['Seller GSTIN', S.filtLbl, 's'], [gstin, S.filtVal, 's'], ['◄ Click the GSTIN cell and pick from the dropdown – every number below updates.', S.hint, 's']], { ht: 24, bold: true, noWidth: true });
+    sh.w(0, 14); sh.w(1, Math.max(18, String(gstin).length + 4));
+  }
+
+  /* Pivot-style sheet with live SUMIFS formulas driven by the GSTIN dropdown */
+  function buildPivotSheet(pv, firstHeader, firstKey, numericLabel, sst, ref, gstin) {
     const sh = new SheetBuilder(sst);
-    const rateLabels = { cgstRate: 'Cgst Rate', sgstRate: 'Sgst Rate', utgstRate: 'Utgst Rate', igstRate: 'Igst Rate' };
-    const heads = [firstHeader].concat(pv.rateFields.map((f) => rateLabels[f]), ['Sum of Quantity', 'Sum of Tax Exclusive Gross', 'Sum of Total Tax Amount']);
-    sh.row([['Seller Gstin', S.filtLbl, 's'], [gstin, S.filtVal, 's']], { ht: 20, bold: true });
+    const rateLabels = { cgstRate: 'CGST Rate (%)', sgstRate: 'SGST Rate (%)', utgstRate: 'UTGST Rate (%)', igstRate: 'IGST Rate (%)' };
+    const heads = [firstHeader].concat(pv.rateFields.map((f) => rateLabels[f]), ['Net Quantity', 'Tax Exclusive Gross', 'Total Tax Amount']);
+    filterRow(sh, gstin);
     sh.blank();
-    sh.row(heads.map((h) => [h, S.head, 's']), { ht: 32, bold: true });
+    sh.row(heads.map((h) => [h, S.head, 's']), { ht: 34, bold: true });
+    heads.forEach((h, i) => sh.w(i, h.length * 1.05 + 2));
+    const R = (key) => ref.sheet + '!$' + ref.col[key] + '$2:$' + ref.col[key] + '$' + ref.last;
+    const sumifs = (valKey, crit, withG) => 'SUMIFS(' + R(valKey) + crit + (withG ? ',' + R('sellerGstin') + ',$B$1' : '') + ')';
+    const valKeys = ['netQuantity', 'taxExclusiveGross', 'totalTax'];
     let band = 0, prev = null;
+    const first = 4, nRows = pv.rows.length;
     pv.rows.forEach((r) => {
       const key = r.label == null ? '\u0000' : String(r.label).toUpperCase();
       if (prev !== null && key !== prev) band ^= 1;
       prev = key;
       const lab = r.label == null ? '(blank)' : (numericLabel && r.labelIsNum ? r.labelNum : r.label);
+      let crit = ',' + R(firstKey) + ',' + (r.label == null ? '""' : (numericLabel && r.labelIsNum ? String(r.labelNum) : critText(r.label)));
+      pv.rateFields.forEach((f, k) => { crit += ',' + R(f) + ',' + critNum(r.rates[k]); });
       const cells = [[lab, band ? S.lblB : S.lbl, typeof lab === 'number' ? 'g' : 's']];
       r.rates.forEach((v) => cells.push([v !== v ? null : v, band ? S.rateB : S.rate, 'r']));
-      cells.push([r.qty, band ? S.intB : S.int, 'i'], [r.gross, band ? S.numB : S.num, 'n'], [r.tax, band ? S.numB : S.num, 'n']);
+      const cached = [r.qty, r.gross, r.tax];
+      valKeys.forEach((vk, k) => {
+        cells.push([{ f: 'IF($B$1="(All)",' + sumifs(vk, crit, false) + ',' + sumifs(vk, crit, true) + ')', v: cached[k] }, k === 0 ? (band ? S.intB : S.int) : (band ? S.numB : S.num), k === 0 ? 'i' : 'n']);
+      });
       sh.row(cells, { bold: true });
     });
+    const last = first + nRows - 1, qc = 1 + pv.rateFields.length;
     const tot = [['Grand Total', S.totLbl, 's']];
     pv.rateFields.forEach(() => tot.push([null, S.totBlank, null]));
-    tot.push([pv.total.qty, S.totInt, 'i'], [pv.total.gross, S.totNum, 'n'], [pv.total.tax, S.totNum, 'n']);
-    sh.row(tot, { ht: 22, bold: true });
+    [pv.total.qty, pv.total.gross, pv.total.tax].forEach((v, k) => {
+      const L = colLetter(qc + k);
+      tot.push([nRows ? { f: 'SUBTOTAL(109,' + L + first + ':' + L + last + ')', v } : 0, k === 0 ? S.totInt : S.totNum, k === 0 ? 'i' : 'n']);
+    });
+    sh.row(tot, { ht: 24, bold: true });
+    sh.row([]);
+    sh.row([['Net Quantity = Shipment quantity − Refund quantity (cancelled orders count 0). Use the filter buttons in row 3 to narrow the table – the Grand Total follows the filter.', S.note, 's']], { noWidth: true });
+    sh.filterRef = 'A3:' + colLetter(heads.length - 1) + Math.max(last, 3);
+    if (nRows) {
+      const q = colLetter(qc), g = colLetter(qc + 1), t = colLetter(qc + 2);
+      sh.cf = [{ ref: 'A' + first + ':' + t + last, formula: 'AND($' + q + first + '=0,$' + g + first + '=0,$' + t + first + '=0)' }];
+    }
     return sh;
   }
 
-  function buildDocSheet(doc, gstin, hasTxn, sst) {
+  /* Doc Summary: invoice list (one row per invoice) + GSTR-1 Table 13 box driven by the dropdown */
+  function buildDocSheet(doc, sst, gstin, listsRef) {
     const sh = new SheetBuilder(sst);
-    const multi = doc.series.length > 1;
-    const boxCol = 3; // column D
-    const boxHeads = (multi ? ['Series'] : []).concat(['Minimum Invoice Number', 'Maximum Invoice Number', 'Total Number of invoice', 'Cancelled', 'Final Invoice Number']);
-    const r2 = []; boxHeads.forEach((h, i) => { r2[boxCol + i] = [h, S.boxHead, 's']; });
-    sh.row([['Seller Gstin', S.filtLbl, 's'], [gstin, S.filtVal, 's']], { ht: 20, bold: true });
-    sh.row(r2, { ht: 36, noWidth: true });
-    const lines = doc.series.map((s) => (multi ? [[s.series, S.boxTxt, 's']] : []).concat([[s.min, S.boxTxt, 's'], [s.max, S.boxTxt, 's'], [s.total, S.boxInt, 'i'], [s.cancelled, S.boxInt, 'i'], [s.final, S.boxIntHi, 'i']]));
-    const pairs = doc.pairs;
-    const notes = ['Cancelled = invoice numbers in the series that were fully cancelled, plus any missing numbers.'];
-    if (doc.blankCancel > 0) notes.push('Cancelled orders without an invoice number (not part of the series): ' + doc.blankCancel);
-    const nRows = Math.max(pairs.length + 2, lines.length + 1 + notes.length);
-    let prevInv = null, band = 0;
-    for (let k = 0; k < nRows; k++) {
+    const heads = ['Invoice Number', 'Invoice Date', 'Transaction Type', 'Status', 'Credit Note No', 'Seller GSTIN'];
+    const box = 7; // column H
+    const boxHeads = ['Nature of Document', 'Sr. No. From', 'Sr. No. To', 'Total Number', 'Cancelled', 'Net Issued'];
+    filterRow(sh, gstin);
+    sh.blank();
+    const K = listsRef.boxRows;
+    const cur = doc.boxes['(All)'] || [];
+    const lines = [];
+    for (let n = 1; n <= K; n++) {
+      const rowVals = cur[n - 1];
+      const cached = rowVals ? [rowVals.nature + (rowVals.series && rowVals.series !== '(numeric)' && countSeries(cur, rowVals.nature) > 1 ? ' (' + rowVals.series + ')' : ''), rowVals.min, rowVals.max, rowVals.total, rowVals.cancelled, rowVals.final] : ['', '', '', '', '', ''];
+      lines.push(cached.map((cv, k) => {
+        const colL = listsRef.cols[k];
+        const f = 'IFERROR(INDEX(Lists!$' + colL + '$2:$' + colL + '$' + listsRef.last + ',MATCH($B$1&"|' + n + '",Lists!$C$2:$C$' + listsRef.last + ',0)),"")';
+        return [{ f, v: cv === '' ? '' : cv }, k === 5 ? S.boxIntHi : k >= 3 ? S.boxInt : S.boxTxt, k >= 3 ? 'i' : 's'];
+      }));
+    }
+    const notes = [
+      'Cancelled = numbers in the series that were fully cancelled, plus any numbers missing from the series.',
+      'Credit Notes come from the "Credit Note No" column (refunds).'
+    ];
+    if (doc.blankCancel) notes.push('Orders cancelled before an invoice number was issued (not part of the series): ' + doc.blankCancel);
+    const data = doc.rows;
+    const listFirst = 4, listLast = listFirst + data.length - 1;
+    const nRows = Math.max(data.length + 1, K + 1 + notes.length + 1);
+    let band = 0;
+    for (let k = 0; k <= nRows; k++) {
       const cells = [];
-      if (k === 0) { cells[0] = ['Invoice Number', S.head, 's']; cells[1] = ['Transaction Type', S.head, 's']; }
-      else if (k <= pairs.length) {
-        const pr = pairs[k - 1];
-        const key = pr.inv == null ? '\u0000' : pr.inv.toUpperCase();
-        if (prevInv !== null && key !== prevInv) band ^= 1;
-        prevInv = key;
-        cells[0] = [pr.inv == null ? '(blank)' : pr.inv, band ? S.lblB : S.lbl, 's'];
-        cells[1] = [hasTxn ? (pr.type == null ? '(blank)' : pr.type) : '', band ? S.txtB : S.txt, 's'];
-      } else if (k === pairs.length + 1) {
-        cells[0] = ['Grand Total', S.totLbl, 's']; cells[1] = [null, S.totBlank, null];
+      if (k === 0) heads.forEach((h, i) => { cells[i] = [h, S.head, 's']; });
+      else if (k <= data.length) {
+        const d = data[k - 1];
+        band = (k - 1) & 1;
+        cells[0] = [d.inv, band ? S.lblB : S.lbl, 's'];
+        cells[1] = [d.date, band ? S.dateB : S.date, 'd'];
+        cells[2] = [doc.hasTxn ? d.type : '', band ? S.txtB : S.txt, 's'];
+        cells[3] = [d.status, band ? S.txtB : S.txt, 's'];
+        cells[4] = [d.cn, band ? S.txtB : S.txt, 's'];
+        cells[5] = [d.gstin, band ? S.txtB : S.txt, 's'];
+      } else if (k === data.length + 1) {
+        cells[0] = ['Total invoices', S.totLbl, 's'];
+        cells[1] = [data.length ? { f: 'SUBTOTAL(103,A' + listFirst + ':A' + listLast + ')', v: data.length } : 0, S.totInt, 'i'];
+        for (let i = 2; i < heads.length; i++) cells[i] = [null, S.totBlank, null];
       }
-      if (k < lines.length) lines[k].forEach((c, i) => { cells[boxCol + i] = c; });
-      const ni = k - lines.length - 1;
-      sh.row(cells, k === 0 ? { ht: 30, bold: true } : { bold: true });
+      // box on the right, header on the list header row
+      if (k === 0) boxHeads.forEach((h, i) => { cells[box + i] = [h, S.boxHead, 's']; });
+      else if (k <= K) lines[k - 1].forEach((c, i) => { cells[box + i] = c; });
+      sh.row(cells, k === 0 ? { ht: 34, bold: true } : { bold: true });
+      const ni = k - K - 2;
       if (ni >= 0 && ni < notes.length) {
-        // notes overflow to the right; add them without affecting widths
         const last = sh.parts.pop();
-        sh.parts.push(last.replace('</row>', '<c r="' + colLetter(boxCol) + sh.rowN + '" s="' + S.note + '" t="s"><v>' + sst.id(notes[ni]) + '</v></c></row>'));
+        sh.parts.push(last.replace('</row>', '<c r="' + colLetter(box) + sh.rowN + '" s="' + S.note + '" t="s"><v>' + sst.id(notes[ni]) + '</v></c></row>'));
       }
     }
-    sh.widths[0] = Math.max(sh.widths[0] || 0, 'Invoice Number'.length * 1.1 + 2);
-    sh.widths[1] = Math.max(sh.widths[1] || 0, 'Transaction Type'.length * 1.1 + 2);
-    sh.widths[2] = 2;
-    for (let i = 0; i < boxHeads.length; i++) sh.widths[boxCol + i] = Math.max(sh.widths[boxCol + i] || 0, 20);
-    sh.maxCol = Math.max(sh.maxCol, boxCol + boxHeads.length);
+    heads.forEach((h, i) => sh.w(i, h.length * 1.1 + 3));
+    sh.widths[6] = 2;
+    sh.w(box, 28);
+    for (let i = 1; i < boxHeads.length; i++) sh.w(box + i, 14);
+    sh.maxCol = Math.max(sh.maxCol, box + boxHeads.length);
+    sh.filterRef = 'A3:F' + Math.max(listLast, 3);
+    if (data.length) sh.cf = [{ ref: 'A' + listFirst + ':F' + listLast, formula: 'AND($B$1<>"(All)",$F' + listFirst + '<>$B$1)' }];
     return sh;
+  }
+  function countSeries(rows, nature) { return rows.filter((r) => r.nature === nature).length; }
+
+  /* B2B list sheets (GSTR-1 4A invoices / 9B credit notes) */
+  function buildListSheet(sst, title, heads, rows, rowCells, totals, note) {
+    const sh = new SheetBuilder(sst);
+    sh.row([[title, S.title, 's']], { ht: 24, noWidth: true });
+    sh.row([['Use the filter buttons in row 3 (Seller GSTIN, Recipient GSTIN, Rate …) – the totals row follows the filter.', S.hint, 's']], { noWidth: true });
+    sh.row(heads.map((h) => [h, S.head, 's']), { ht: 34, bold: true });
+    heads.forEach((h, i) => sh.w(i, h.length * 1.05 + 3));
+    rows.forEach((r, k) => sh.row(rowCells(r, k & 1)));
+    const first = 4, last = 3 + rows.length;
+    const tot = heads.map((h, i) => {
+      if (i === 0) return ['Total', S.totLbl, 's'];
+      if (totals[i] !== undefined && rows.length) { const L = colLetter(i); return [{ f: 'SUBTOTAL(109,' + L + first + ':' + L + last + ')', v: totals[i] }, S.totNum, 'n']; }
+      return [null, S.totBlank, null];
+    });
+    sh.row(tot, { ht: 24, bold: true });
+    if (!rows.length) sh.row([['No records in this report.', S.note, 's']], { noWidth: true });
+    if (note) { sh.row([]); sh.row([[note, S.note, 's']], { noWidth: true }); }
+    sh.filterRef = 'A3:' + colLetter(heads.length - 1) + Math.max(last, 3);
+    return sh;
+  }
+  function buildB2BInvoiceSheet(b, sst) {
+    const heads = ['Seller GSTIN', 'GSTIN/UIN of Recipient', 'Receiver Name', 'Invoice Number', 'Invoice Date', 'Invoice Value', 'Place of Supply', 'Reverse Charge', 'Invoice Type', 'Rate (%)', 'Taxable Value', 'IGST Amount', 'CGST Amount', 'SGST/UTGST Amount'];
+    return buildListSheet(sst, 'B2B Invoices – GSTR-1 Table 4A (invoice & rate-wise)', heads, b.invoices, (r, bd) => [
+      [r.seller, bd ? S.txtB : S.txt, 's'], [r.gstin, bd ? S.lblB : S.lbl, 's'], [r.name, bd ? S.txtB : S.txt, 's'], [r.inv, bd ? S.txtB : S.txt, 's'],
+      [r.date, bd ? S.dateB : S.date, 'd'], [r.value, bd ? S.numB : S.num, 'n'], [r.pos, bd ? S.txtB : S.txt, 's'], ['N', bd ? S.txtB : S.txt, 's'],
+      ['Regular B2B', bd ? S.txtB : S.txt, 's'], [r.rate, bd ? S.rateB : S.rate, 'r'], [r.taxable, bd ? S.numB : S.num, 'n'],
+      [r.igst, bd ? S.numB : S.num, 'n'], [r.cgst, bd ? S.numB : S.num, 'n'], [r.sgst, bd ? S.numB : S.num, 'n']
+    ], { 10: b.invTotal.taxable, 11: b.invTotal.igst, 12: b.invTotal.cgst, 13: b.invTotal.sgst },
+    'Shipments only – refunds are reported as credit notes and cancelled orders are excluded. Invoice Value is the full invoice value, repeated on each rate line as GSTR-1 requires. Tax is split by rate from Total Tax Amount.');
+  }
+  function buildB2BNoteSheet(b, sst) {
+    const heads = ['Seller GSTIN', 'GSTIN/UIN of Recipient', 'Receiver Name', 'Note Number', 'Note Date', 'Note Type', 'Original Invoice No', 'Original Invoice Date', 'Place of Supply', 'Note Value', 'Rate (%)', 'Taxable Value', 'IGST Amount', 'CGST Amount', 'SGST/UTGST Amount'];
+    return buildListSheet(sst, 'B2B Credit Notes – GSTR-1 Table 9B (CDNR)', heads, b.notes, (r, bd) => [
+      [r.seller, bd ? S.txtB : S.txt, 's'], [r.gstin, bd ? S.lblB : S.lbl, 's'], [r.name, bd ? S.txtB : S.txt, 's'], [r.note, bd ? S.txtB : S.txt, 's'],
+      [r.noteDate, bd ? S.dateB : S.date, 'd'], ['C', bd ? S.txtB : S.txt, 's'], [r.inv, bd ? S.txtB : S.txt, 's'], [r.invDate, bd ? S.dateB : S.date, 'd'],
+      [r.pos, bd ? S.txtB : S.txt, 's'], [r.value, bd ? S.numB : S.num, 'n'], [r.rate, bd ? S.rateB : S.rate, 'r'], [r.taxable, bd ? S.numB : S.num, 'n'],
+      [r.igst, bd ? S.numB : S.num, 'n'], [r.cgst, bd ? S.numB : S.num, 'n'], [r.sgst, bd ? S.numB : S.num, 'n']
+    ], { 11: b.noteTotal.taxable, 12: b.noteTotal.igst, 13: b.noteTotal.cgst, 14: b.noteTotal.sgst },
+    'Refund rows shown as positive credit-note values. Note Number comes from "Credit Note No" (or the invoice number when it is blank).');
   }
 
   function buildMessageSheet(msg, sst) {
@@ -1318,43 +1560,96 @@
     return sh;
   }
 
+  /* Hidden helper sheet: GSTIN list for the dropdown + Doc Summary lookup table */
+  function buildListsSheet(sst, choices, doc) {
+    const sh = new SheetBuilder(sst);
+    const rows = [];
+    let K = 1;
+    choices.forEach((ch) => {
+      const b = doc.boxes[ch] || [];
+      K = Math.max(K, b.length);
+      b.forEach((r, n) => rows.push([ch + '|' + (n + 1), r.nature + (r.series && r.series !== '(numeric)' && countSeries(b, r.nature) > 1 ? ' (' + r.series + ')' : ''), r.min, r.max, r.total, r.cancelled, r.final]));
+    });
+    const n = Math.max(choices.length, rows.length + 1);
+    for (let i = 0; i < n; i++) {
+      const cells = [];
+      if (i < choices.length) cells[0] = [choices[i], S.def, 's'];
+      if (i === 0) ['Key', 'Nature', 'From', 'To', 'Total', 'Cancelled', 'Net'].forEach((h, k) => { cells[2 + k] = [h, S.def, 's']; });
+      else if (i - 1 < rows.length) rows[i - 1].forEach((v, k) => { cells[2 + k] = [v, S.def, typeof v === 'number' ? 'i' : 's']; });
+      sh.row(cells, { noWidth: true });
+    }
+    return { sh, boxRows: K, last: Math.max(2, rows.length + 1), cols: ['D', 'E', 'F', 'G', 'H', 'I'], choicesCount: choices.length };
+  }
+
   async function buildWorkbook(ds, an, opts, onProgress) {
     const t0 = now();
     const profile = PROFILES[ds.profileKey];
     const names = profile.sheetNames;
-    const gstin = an.gstin || '(All)';
+    const gstin = '(All)';
+    const total = an.idx ? an.idx.length : ds.n;
+    if (total > 1048575) throw new Error('This report has ' + total.toLocaleString('en-IN') + ' rows, but an Excel sheet holds at most 1,048,575. Please split the report by date and convert each part.');
     const zip = new ZipWriter();
     const sst = new SST();
-    const total = an.idx ? an.idx.length : ds.n;
     const level = total > 200000 ? 1 : total > 50000 ? 3 : 6;
     const footer = 'Generated by MTR Studio · Created & Designed by Praveen Kumar';
-    const rawOpt = { tab: 'FF1F3864', selected: true, freezeRow: 1, footer, maxWidth: 60 };
+    const spec = rawSpec(ds);
+    const col = {}; spec.forEach((s, i) => { col[s.key] = colLetter(i); });
+    const ref = { sheet: qSheet(names[0]), col, last: Math.max(total + 1, 2) };
     let raw;
     await zip.addFile('xl/worksheets/sheet1.xml', async (emit) => {
-      raw = await writeRawSheet(ds, an.idx, profile, sst, emit, rawOpt, (p) => onProgress && onProgress(p * 0.9));
+      raw = await writeRawSheet(ds, an.idx, spec, sst, emit, { tab: 'FF1F3864', selected: true, freezeRow: 1, footer, maxWidth: 60 }, (p) => onProgress && onProgress(p * 0.9));
     }, level);
-    const small = [
-      buildPivotSheet(an.state, 'Ship To State', gstin, false, sst).xml({ tab: 'FF2F75B5', freezeRow: 3, footer, maxWidth: 45 }),
-      (an.hsn ? buildPivotSheet(an.hsn, 'Hsn/sac', gstin, true, sst) : buildMessageSheet('HSN Summary needs the "Hsn/sac" column. Map it on the website and download again.', sst)).xml({ tab: 'FF548235', freezeRow: 3, footer, maxWidth: 45 }),
-      (an.doc ? buildDocSheet(an.doc, gstin, an.hasTxnType, sst) : buildMessageSheet('Doc Summary needs the "Invoice Number" column.', sst)).xml({ tab: 'FFBF8F00', freezeRow: 3, footer, maxWidth: 45 })
-    ];
-    for (let i = 0; i < small.length; i++) await zip.addText('xl/worksheets/sheet' + (i + 2) + '.xml', small[i]);
+
+    const lists = buildListsSheet(sst, an.choices, an.doc);
+    const val = { cell: 'B1', list: 'GSTIN_List' };
+    const sheets = []; // [name, xml, filterRef]
+    const pv = (p, header, key, numeric, tab) => {
+      const sh = buildPivotSheet(p, header, key, numeric, sst, ref, gstin);
+      return [sh.xml({ tab, freezeRow: 3, footer, maxWidth: 45, autoFilter: sh.filterRef, validation: val, active: 'B1', cf: sh.cf }), sh.filterRef];
+    };
+    const B2B = profile.key === 'B2B';
+    if (!B2B) {
+      sheets.push(pv(an.state, 'Ship To State', 'shipToState', false, 'FF2F75B5'));
+    } else {
+      const inv = buildB2BInvoiceSheet(an.b2b, sst);
+      sheets.push([inv.xml({ tab: 'FF2F75B5', freezeRow: 3, footer, maxWidth: 45, autoFilter: inv.filterRef }), inv.filterRef]);
+      const cn = buildB2BNoteSheet(an.b2b, sst);
+      sheets.push([cn.xml({ tab: 'FFC0504D', freezeRow: 3, footer, maxWidth: 45, autoFilter: cn.filterRef }), cn.filterRef]);
+    }
+    if (an.hsn) sheets.push(pv(an.hsn, 'HSN / SAC', 'hsn', true, 'FF548235'));
+    else sheets.push([buildMessageSheet('HSN Summary needs the "HSN / SAC" column. Map it on the website and download again.', sst).xml({ tab: 'FF548235', footer }), null]);
+    const dsh = buildDocSheet(an.doc, sst, gstin, lists);
+    sheets.push([dsh.xml({ tab: 'FFBF8F00', freezeRow: 3, footer, maxWidth: 45, autoFilter: dsh.filterRef, validation: val, active: 'B1', cf: dsh.cf }), dsh.filterRef]);
+    for (let i = 0; i < sheets.length; i++) await zip.addText('xl/worksheets/sheet' + (i + 2) + '.xml', sheets[i][0]);
+    const listsIdx = sheets.length + 2;
+    await zip.addText('xl/worksheets/sheet' + listsIdx + '.xml', lists.sh.xml({ tab: 'FF9CA3AF', footer }));
     if (onProgress) onProgress(0.93);
+
     const enc = new TextEncoder();
     await zip.addFile('xl/sharedStrings.xml', (emit) => sst.write(emit, enc), level);
-    const sheetsXml = names.map((n, i) => '<sheet name="' + escapeXml(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('');
+    const allNames = names.concat(['Lists']);
+    const nSheets = allNames.length;
+    const sheetsXml = allNames.map((n, i) => '<sheet name="' + escapeXml(n) + '" sheetId="' + (i + 1) + '"' + (n === 'Lists' ? ' state="hidden"' : '') + ' r:id="rId' + (i + 1) + '"/>').join('');
+    const filterRefs = [['A1:' + raw.lastCol + raw.rows]].concat(sheets.map((s) => s[1]));
+    const fdb = filterRefs.map((r, i) => {
+      if (!r) return '';
+      const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(String(r));
+      return '<definedName name="_xlnm._FilterDatabase" localSheetId="' + i + '" hidden="1">' + escapeXml(qSheet(allNames[i])) + '!$' + m[1] + '$' + m[2] + ':$' + m[3] + '$' + m[4] + '</definedName>';
+    }).join('');
+    const definedNames = '<definedNames>' + fdb + '<definedName name="GSTIN_List">Lists!$A$1:$A$' + lists.choicesCount + '</definedName></definedNames>';
+    const range = []; for (let i = 1; i <= nSheets; i++) range.push(i);
     await zip.addText('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-      [1, 2, 3, 4].map((i) => '<Override PartName="/xl/worksheets/sheet' + i + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') +
+      range.map((i) => '<Override PartName="/xl/worksheets/sheet' + i + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') +
       '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>');
     await zip.addText('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>');
     const iso = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
     await zip.addText('docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Amazon ' + profile.key + ' GST Report</dc:title><dc:creator>Praveen Kumar</dc:creator><cp:lastModifiedBy>MTR Studio</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:modified></cp:coreProperties>');
     await zip.addText('docProps/app.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application><Company>MTR Studio by Praveen Kumar</Company></Properties>');
     await zip.addText('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr defaultThemeVersion="164011"/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="15000" activeTab="0"/></bookViews><sheets>' + sheetsXml + '</sheets>' +
-      '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">' + escapeXml("'" + names[0] + "'") + '!$A$1:$' + raw.lastCol + '$' + raw.rows + '</definedName></definedNames><calcPr calcId="191029"/></workbook>');
+      definedNames + '<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>');
     await zip.addText('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      [1, 2, 3, 4].map((i) => '<Relationship Id="rId' + i + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + i + '.xml"/>').join('') +
-      '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>');
+      range.map((i) => '<Relationship Id="rId' + i + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + i + '.xml"/>').join('') +
+      '<Relationship Id="rId' + (nSheets + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId' + (nSheets + 2) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>');
     await zip.addText('xl/styles.xml', stylesXml());
     const parts = zip.finish();
     if (onProgress) onProgress(1);
@@ -1362,7 +1657,7 @@
   }
 
   return Object.assign(api, {
-    FIELDS, PROFILES, openFile, detect, validate, extract, analyze, rawPreview, gstinList, buildWorkbook,
+    FIELDS, PROFILES, openFile, detect, validate, extract, analyze, rawPreview, gstinList, buildWorkbook, placeOfSupply,
     _internal: { colIndex, colLetter, parseDateString, csvVal, richText }
   });
 });
