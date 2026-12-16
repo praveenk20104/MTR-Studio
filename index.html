@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MTR Studio — Amazon MTR to GST-ready Excel in seconds</title>
+  <meta name="claude:search" content="A converter website that turns an Amazon B2C or B2B MTR tax report into a formatted four-sheet GST Excel workbook. Users drop an Excel or CSV file, see a mandatory column check with mapping, review state-wise, HSN and document summaries, and download the workbook. Dark navy hero with an indigo-to-cyan accent and white cards." />
+  <meta name="description" content="Upload your Amazon B2C or B2B MTR report and download a GST-ready Excel with Raw Data, State-wise summary, HSN Summary and Doc Summary. 100% in your browser. Created & Designed by Praveen Kumar." />
+  <meta name="author" content="Praveen Kumar" />
+  <meta name="theme-color" content="#0B1235" />
+  <meta property="og:title" content="MTR Studio — Amazon MTR to GST-ready Excel" />
+  <meta property="og:description" content="Validate, summarise and export Amazon MTR reports in seconds. Private by design — files never leave your device." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236366F1'/%3E%3Cstop offset='1' stop-color='%2306B6D4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M18 20h28M18 32h28M18 44h18M30 20v24' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body>
+  <!-- ============ NAV ============ -->
+  <header class="nav" id="nav">
+    <div class="container nav__inner">
+      <a href="#top" class="brand" aria-label="MTR Studio home">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M6 7h12M6 12h12M6 17h7M11 7v10" /></svg>
+        </span>
+        <span class="brand__name">MTR<span>Studio</span></span>
+      </a>
+      <nav class="nav__links" aria-label="Main">
+        <a href="#converter">Converter</a>
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#creator">Creator</a>
+      </nav>
+      <a class="btn btn--ghost-light nav__cta" href="mailto:praveenk20104@gmail.com?subject=Automation%20sheet%20enquiry">
+        <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+        <span class="nav__cta-text">Get a custom sheet</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ============ HERO + CONVERTER ============ -->
+    <section class="hero" id="converter">
+      <div class="hero__bg" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
+      <div class="container hero__inner">
+        <div class="hero__copy">
+          <span class="eyebrow"><span class="dot"></span> Amazon Seller Central · GST filing toolkit</span>
+          <h1>Amazon MTR to <span class="grad nowrap">GST&#8209;ready</span> <span class="grad">Excel</span> in seconds.</h1>
+          <p class="lead">Upload your B2C or B2B Merchant Tax Report. MTR Studio checks every mandatory column, builds State-wise, HSN and Document summaries, and hands you a polished 4-sheet workbook.</p>
+          <ul class="trust">
+            <li><svg class="ic" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>Files never leave your device</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>Built for very large reports</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>Totals match Excel pivots</li>
+          </ul>
+          <div class="hero__stats">
+            <div><strong>4</strong><span>ready-to-file sheets</span></div>
+            <div><strong>17</strong><span>columns auto-checked</span></div>
+            <div><strong>0</strong><span>uploads to any server</span></div>
+          </div>
+        </div>
+
+        <div class="card converter" id="converterCard">
+          <div class="converter__head">
+            <div>
+              <h2>Convert your MTR</h2>
+              <p>Choose the report type, then drop the file.</p>
+            </div>
+            <span class="badge badge--live"><span class="pulse"></span>Ready</span>
+          </div>
+          <div class="seg" role="tablist" aria-label="Report type">
+            <button class="seg__btn is-active" role="tab" aria-selected="true" data-mode="B2C">
+              <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>
+              B2C Sales
+            </button>
+            <button class="seg__btn" role="tab" aria-selected="false" data-mode="B2B">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M3 21V8l6-4v17M9 21V10l6-3v14M15 21V12l6-2v11M3 21h18"/></svg>
+              B2B Sales
+            </button>
+          </div>
+          <label class="drop" id="drop" tabindex="0">
+            <input type="file" id="fileInput" accept=".xlsx,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden />
+            <span class="drop__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></svg>
+            </span>
+            <span class="drop__title">Drop your <b id="dropMode">B2C</b> MTR file here</span>
+            <span class="drop__sub">or <u>browse your computer</u></span>
+            <span class="drop__types"><span>.xlsx</span><span>.xlsm</span><span>.csv</span></span>
+          </label>
+          <p class="converter__note">
+            <svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+            Processed locally in your browser — nothing is uploaded.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ WORKSPACE ============ -->
+    <section class="workspace" id="workspace" hidden>
+      <div class="container">
+        <ol class="stepper" id="stepper">
+          <li data-step="1" class="is-done"><span>1</span>Upload</li>
+          <li data-step="2"><span>2</span>Column check</li>
+          <li data-step="3"><span>3</span>Review</li>
+          <li data-step="4"><span>4</span>Download</li>
+        </ol>
+
+        <div class="filebar card">
+          <div class="filebar__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></svg></div>
+          <div class="filebar__meta">
+            <strong id="fileName">file.xlsx</strong>
+            <span id="fileMeta">—</span>
+          </div>
+          <span class="chip" id="modeChip">B2C Sales</span>
+          <button class="btn btn--soft" id="changeFile" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/></svg>
+            Change file
+          </button>
+        </div>
+
+        <div class="alert alert--warn" id="typeWarn" hidden></div>
+
+        <!-- Column check -->
+        <div class="card panel" id="checkPanel" hidden>
+          <div class="panel__head">
+            <div>
+              <h3>Mandatory column check</h3>
+              <p class="muted">Column names are matched without caring about capital letters or spaces. If a column has a different name in your file, pick it from the list.</p>
+            </div>
+            <div class="panel__tools">
+              <span class="pill" id="checkPill">—</span>
+              <button class="btn btn--soft" id="toggleCols" type="button" hidden>Show columns</button>
+            </div>
+          </div>
+          <div class="cols" id="colGroups"></div>
+          <div class="panel__foot">
+            <p class="muted small" id="checkHint"></p>
+            <button class="btn btn--primary" id="runBtn" type="button" disabled>
+              <svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              Generate report
+            </button>
+          </div>
+        </div>
+
+        <!-- Progress -->
+        <div class="card progress" id="progressCard" hidden>
+          <div class="progress__row">
+            <div class="spinner" aria-hidden="true"></div>
+            <div class="progress__text"><strong id="progressTitle">Reading your file…</strong><span id="progressSub" class="muted">Large reports can take a few seconds.</span></div>
+            <span class="progress__pct" id="progressPct">0%</span>
+          </div>
+          <div class="bar"><span id="progressBar"></span></div>
+        </div>
+
+        <!-- Results -->
+        <div id="results" hidden>
+          <div class="results__top">
+            <div>
+              <h3 class="h3">Report summary</h3>
+              <p class="muted" id="timing">—</p>
+            </div>
+            <div class="filter">
+              <label for="gstinSel">Seller GSTIN</label>
+              <div class="select"><select id="gstinSel"><option>(All)</option></select></div>
+            </div>
+          </div>
+
+          <div class="kpis" id="kpis"></div>
+
+          <div class="grid2">
+            <div class="card download" id="downloadCard">
+              <div class="download__art" aria-hidden="true">
+                <svg viewBox="0 0 64 64"><rect x="10" y="6" width="44" height="52" rx="8"/><path d="M20 22h24M20 32h24M20 42h14M32 22v20"/></svg>
+              </div>
+              <div class="download__body">
+                <h3>Your Excel report is ready</h3>
+                <p class="muted" id="dlName">—</p>
+                <ul class="sheets" id="sheetList"></ul>
+                <button class="btn btn--primary btn--lg" id="dlBtn" type="button" disabled>
+                  <svg class="ic" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+                  <span id="dlLabel">Preparing…</span>
+                </button>
+              </div>
+            </div>
+            <div class="card chartcard">
+              <div class="chartcard__head">
+                <h3>Top states by taxable value</h3>
+                <span class="muted small" id="chartNote"></span>
+              </div>
+              <div class="bars" id="stateBars"></div>
+            </div>
+          </div>
+
+          <div class="card preview">
+            <div class="tabs" role="tablist" id="tabs"></div>
+            <div class="preview__note muted small" id="previewNote"></div>
+            <div class="tablewrap" id="tableWrap"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FEATURES ============ -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section__head">
+          <span class="kicker">Why MTR Studio</span>
+          <h2>Everything your GST return needs, without the pivot-table grind</h2>
+          <p class="muted">Built around how accountants actually work with Amazon reports.</p>
+        </div>
+        <div class="features">
+          <article class="feature">
+            <span class="feature__ic f1"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span>
+            <h3>Smart column check</h3>
+            <p>All 15 mandatory columns are verified instantly. Anything missing is named clearly, and you can map a differently-named column right on the dashboard.</p>
+          </article>
+          <article class="feature">
+            <span class="feature__ic f2"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg></span>
+            <h3>Four polished sheets</h3>
+            <p>Raw Data, State-wise Sales, HSN Summary and Doc Summary — with frozen headers, filters, banding and auto-fitted columns.</p>
+          </article>
+          <article class="feature">
+            <span class="feature__ic f3"><svg viewBox="0 0 24 24"><path d="M4 19h16M7 15l3-4 3 3 5-7"/></svg></span>
+            <h3>Pivot-accurate totals</h3>
+            <p>Grouping and sorting follow Excel's pivot rules, and totals use compensated summation so the last paisa matches.</p>
+          </article>
+          <article class="feature">
+            <span class="feature__ic f4"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z"/></svg></span>
+            <h3>Private by design</h3>
+            <p>Your sales data is processed entirely inside your browser. No server ever sees a single invoice.</p>
+          </article>
+          <article class="feature">
+            <span class="feature__ic f5"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></span>
+            <h3>Made for big files</h3>
+            <p>A streaming engine reads only the columns it needs, so reports with hundreds of thousands of rows stay smooth.</p>
+          </article>
+          <article class="feature">
+            <span class="feature__ic f6"><svg viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg></span>
+            <h3>GSTIN-wise in one click</h3>
+            <p>Selling from more than one state? Filter the whole workbook by Seller GSTIN before you download.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ HOW ============ -->
+    <section class="section section--tint" id="how">
+      <div class="container">
+        <div class="section__head">
+          <span class="kicker">How it works</span>
+          <h2>Three steps. Under a minute.</h2>
+        </div>
+        <div class="steps">
+          <div class="step"><span class="step__n">01</span><h3>Upload the MTR</h3><p>Download the B2C or B2B MTR from Seller Central (Reports → Tax Document Library) and drop it in.</p></div>
+          <div class="step"><span class="step__n">02</span><h3>Confirm columns</h3><p>Every mandatory column is checked. Map any renamed column in a click — no editing the file.</p></div>
+          <div class="step"><span class="step__n">03</span><h3>Download &amp; file</h3><p>Review the summaries on screen, filter by GSTIN, and download the formatted 4-sheet workbook.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CREATOR ============ -->
+    <section class="section" id="creator">
+      <div class="container">
+        <div class="creator">
+          <div class="creator__glow" aria-hidden="true"></div>
+          <div class="creator__left">
+            <div class="avatar" aria-hidden="true">PK</div>
+            <div>
+              <span class="kicker kicker--light">Created &amp; Designed by</span>
+              <h2>Praveen Kumar</h2>
+              <p>Excel automation specialist building tools that turn hours of manual report work into a single click.</p>
+              <div class="creator__btns">
+                <a class="btn btn--white" href="mailto:praveenk20104@gmail.com?subject=Automation%20sheet%20enquiry">
+                  <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                  praveenk20104@gmail.com
+                </a>
+                <a class="btn btn--ghost-light" href="https://praveenjha.netlify.app/" target="_blank" rel="noopener">
+                  <svg class="ic" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+                  View portfolio
+                </a>
+              </div>
+            </div>
+          </div>
+          <div class="creator__right">
+            <h3>Need another type of automation sheet?</h3>
+            <p>Custom-built for your business, delivered ready to use:</p>
+            <ul class="tags">
+              <li>GSTR-1 &amp; 3B workings</li>
+              <li>GSTR-2A / 2B reconciliation</li>
+              <li>Flipkart &amp; Meesho reports</li>
+              <li>Payment &amp; settlement reconciliation</li>
+              <li>Inventory &amp; stock MIS</li>
+              <li>Sales dashboards</li>
+              <li>TCS / TDS summaries</li>
+              <li>Any repetitive Excel task</li>
+            </ul>
+            <a class="link-arrow" href="mailto:praveenk20104@gmail.com?subject=Custom%20automation%20sheet">Tell me what you need <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <div class="brand brand--footer">
+        <span class="brand__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 7h12M6 12h12M6 17h7M11 7v10" /></svg></span>
+        <span class="brand__name">MTR<span>Studio</span></span>
+      </div>
+      <p>© <span id="year">2026</span> MTR Studio · Created &amp; Designed by <a href="https://praveenjha.netlify.app/" target="_blank" rel="noopener">Praveen Kumar</a> · <a href="mailto:praveenk20104@gmail.com">praveenk20104@gmail.com</a></p>
+      <p class="footer__fine">Independent tool. Not affiliated with or endorsed by Amazon. Always review figures before filing your return.</p>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Fallback engine for browsers where a background worker is unavailable -->
+  <script src="assets/vendor/fflate.min.js" defer></script>
+  <script src="assets/js/engine.js" defer></script>
+  <script src="assets/js/host.js" defer></script>
+  <script src="assets/js/app.js" defer></script>
+</body>
+</html>
